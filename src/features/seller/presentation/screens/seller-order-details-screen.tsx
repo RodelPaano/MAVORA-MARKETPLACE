@@ -1,0 +1,276 @@
+import { Ionicons } from "@expo/vector-icons";
+import { useLocalSearchParams, useRouter } from "expo-router";
+import { useCallback, useEffect, useState } from "react";
+import {
+  ActivityIndicator,
+  Image,
+  Pressable,
+  ScrollView,
+  StyleSheet,
+  Text,
+  View,
+} from "react-native";
+
+import { MavoraColors } from "@/constants/theme";
+import { useAuth } from "@/features/auth/presentation/providers/auth-provider";
+import {
+  approveSellerOrder,
+  fetchSellerOrder,
+  getSellerReceiptUrl,
+  verifySellerPayment,
+  type SellerOrder,
+} from "@/features/seller/presentation/controllers/seller.controller";
+
+const formatPrice = (value: number | string) =>
+  Number(value).toLocaleString("en-PH", {
+    style: "currency",
+    currency: "PHP",
+  });
+
+export function SellerOrderDetailsScreen() {
+  const router = useRouter();
+  const params = useLocalSearchParams<{ orderId: string }>();
+  const orderId = Array.isArray(params.orderId) ? params.orderId[0] : params.orderId;
+  const { user } = useAuth();
+  const userId = user?.id;
+  const [order, setOrder] = useState<SellerOrder | null>(null);
+  const [receiptUrl, setReceiptUrl] = useState<string | null>(null);
+  const [isLoading, setIsLoading] = useState(Boolean(userId && orderId));
+  const [isApprovingOrder, setIsApprovingOrder] = useState(false);
+  const [isUpdatingPayment, setIsUpdatingPayment] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+
+  const loadOrder = useCallback(async () => {
+    if (!orderId || !userId) return null;
+    const nextOrder = await fetchSellerOrder(orderId);
+    const payment = nextOrder?.order_payments?.[0];
+    const nextReceiptUrl = payment?.receipt_url
+      ? await getSellerReceiptUrl(payment.receipt_url)
+      : null;
+    return { order: nextOrder, receiptUrl: nextReceiptUrl };
+  }, [orderId, userId]);
+
+  useEffect(() => {
+    if (!orderId || !userId) return;
+    let active = true;
+    loadOrder()
+      .then((result) => {
+        if (!active || !result) return;
+        setOrder(result.order);
+        setReceiptUrl(result.receiptUrl);
+      })
+      .catch((cause) => {
+        if (active) {
+          setError(cause instanceof Error ? cause.message : "Unable to load this order.");
+        }
+      })
+      .finally(() => {
+        if (active) setIsLoading(false);
+      });
+    return () => {
+      active = false;
+    };
+  }, [loadOrder, orderId, userId]);
+
+  const reviewPayment = async (action: "approve" | "reject") => {
+    const payment = order?.order_payments?.[0];
+    if (!payment) return;
+    setIsUpdatingPayment(true);
+    setError(null);
+    try {
+      await verifySellerPayment(payment.id, action);
+      const result = await loadOrder();
+      if (result) {
+        setOrder(result.order);
+        setReceiptUrl(result.receiptUrl);
+      }
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : "Unable to update payment status.");
+    } finally {
+      setIsUpdatingPayment(false);
+    }
+  };
+
+  const approveOrder = async () => {
+    if (!order) return;
+    setIsApprovingOrder(true);
+    setError(null);
+    try {
+      await approveSellerOrder(order.id);
+      const result = await loadOrder();
+      if (result) {
+        setOrder(result.order);
+        setReceiptUrl(result.receiptUrl);
+      }
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : "Unable to approve this order.");
+    } finally {
+      setIsApprovingOrder(false);
+    }
+  };
+
+  if (isLoading) {
+    return (
+      <View style={styles.centered}>
+        <ActivityIndicator size="large" color={MavoraColors.primary} />
+        <Text style={styles.secondaryText}>Loading order…</Text>
+      </View>
+    );
+  }
+
+  if (!order) {
+    return (
+      <View style={styles.centered}>
+        <Text style={styles.title}>Order unavailable</Text>
+        <Text style={styles.secondaryText}>{error ?? "This order could not be found."}</Text>
+        <Pressable onPress={() => router.back()} style={styles.secondaryButton}>
+          <Text style={styles.secondaryButtonText}>Back to orders</Text>
+        </Pressable>
+      </View>
+    );
+  }
+
+  const payment = order.order_payments?.[0];
+  const canVerify =
+    payment?.status === "pending_verification" &&
+    order.businesses?.owner_id === userId;
+
+  return (
+    <ScrollView contentContainerStyle={styles.page}>
+      <Pressable onPress={() => router.back()} style={styles.backLink}>
+        <Ionicons name="arrow-back" size={17} color={MavoraColors.textSecondary} />
+        <Text style={styles.backText}>Back to orders</Text>
+      </Pressable>
+
+      <Text style={styles.eyebrow}>ORDER #{order.order_number}</Text>
+      <Text style={styles.title}>Order details</Text>
+      {error ? <Text style={styles.error}>{error}</Text> : null}
+
+      <View style={styles.sectionCard}>
+        <Text style={styles.cardTitle}>{order.businesses?.business_name ?? "Business"}</Text>
+        <Text style={styles.secondaryText}>{order.branches?.branch_name ?? "Branch"}</Text>
+        <Text style={styles.orderMeta}>
+          {order.fulfillment_type === "delivery" ? "Delivery" : "Pickup"} ·{" "}
+          {order.status.replace(/_/g, " ")}
+        </Text>
+        {order.delivery_address ? (
+          <Text style={styles.secondaryText}>Deliver to: {order.delivery_address}</Text>
+        ) : null}
+        {order.status === "pending" ? (
+          <Pressable
+            accessibilityRole="button"
+            disabled={isApprovingOrder}
+            onPress={() => void approveOrder()}
+            style={[
+              styles.orderApprovalButton,
+              isApprovingOrder && styles.disabledButton,
+            ]}>
+            {isApprovingOrder ? (
+              <ActivityIndicator color="#FFFFFF" />
+            ) : (
+              <Text style={styles.approveButtonText}>Approve order</Text>
+            )}
+          </Pressable>
+        ) : null}
+      </View>
+
+      <View style={styles.sectionCard}>
+        <Text style={styles.sectionTitle}>Items</Text>
+        {order.order_items.map((item) => (
+          <View key={item.id} style={styles.itemRow}>
+            <View style={styles.itemCopy}>
+              <Text style={styles.itemName}>{item.product_name}</Text>
+              <Text style={styles.secondaryText}>
+                {item.quantity} × {formatPrice(item.unit_price)}
+              </Text>
+            </View>
+            <Text style={styles.itemSubtotal}>{formatPrice(item.subtotal)}</Text>
+          </View>
+        ))}
+        <View style={styles.totalRow}>
+          <Text style={styles.cardTitle}>Order total</Text>
+          <Text style={styles.total}>{formatPrice(order.total)}</Text>
+        </View>
+      </View>
+
+      <View style={styles.sectionCard}>
+        <Text style={styles.sectionTitle}>Payment</Text>
+        <Text style={styles.secondaryText}>
+          {payment?.payment_provider
+            ? `${payment.payment_provider} e-wallet`
+            : order.payment_method === "cod"
+              ? "Cash on delivery"
+              : order.payment_method === "cop"
+                ? "Cash on pickup"
+                : "Payment"}
+        </Text>
+        <Text style={styles.paymentStatus}>
+          Status: {payment?.status ?? order.payment_status.replace(/_/g, " ")}
+        </Text>
+        {payment?.receipt_url ? (
+          receiptUrl ? (
+            <Image
+              source={{ uri: receiptUrl }}
+              resizeMode="contain"
+              style={styles.receiptImage}
+            />
+          ) : (
+            <Text style={styles.secondaryText}>Payment receipt is not available.</Text>
+          )
+        ) : null}
+        {canVerify ? (
+          <View style={styles.paymentActions}>
+            <Pressable
+              disabled={isUpdatingPayment}
+              onPress={() => void reviewPayment("reject")}
+              style={[styles.rejectButton, isUpdatingPayment && styles.disabledButton]}>
+              <Text style={styles.rejectButtonText}>Reject receipt</Text>
+            </Pressable>
+            <Pressable
+              disabled={isUpdatingPayment}
+              onPress={() => void reviewPayment("approve")}
+              style={[styles.approveButton, isUpdatingPayment && styles.disabledButton]}>
+              {isUpdatingPayment ? (
+                <ActivityIndicator color="#FFFFFF" />
+              ) : (
+                <Text style={styles.approveButtonText}>Approve payment</Text>
+              )}
+            </Pressable>
+          </View>
+        ) : null}
+      </View>
+    </ScrollView>
+  );
+}
+
+const styles = StyleSheet.create({
+  page: { width: "100%", maxWidth: 760, alignSelf: "center", padding: 20, paddingBottom: 112, backgroundColor: "#FAF8F5" },
+  centered: { flex: 1, alignItems: "center", justifyContent: "center", gap: 12, padding: 24, backgroundColor: "#FAF8F5" },
+  backLink: { flexDirection: "row", alignItems: "center", gap: 7, alignSelf: "flex-start", paddingVertical: 6, marginBottom: 14 },
+  backText: { color: MavoraColors.textSecondary, fontSize: 13, fontWeight: "600" },
+  eyebrow: { color: MavoraColors.secondary, fontSize: 10, fontWeight: "800", letterSpacing: 1.2 },
+  title: { marginTop: 4, marginBottom: 14, color: MavoraColors.textPrimary, fontSize: 27, fontWeight: "800" },
+  sectionCard: { marginBottom: 12, padding: 14, borderWidth: 1, borderColor: MavoraColors.divider, borderRadius: 14, backgroundColor: "#FFFFFF" },
+  cardTitle: { color: MavoraColors.textPrimary, fontSize: 14, fontWeight: "800" },
+  sectionTitle: { marginBottom: 8, color: MavoraColors.textPrimary, fontSize: 16, fontWeight: "800" },
+  secondaryText: { marginTop: 4, color: MavoraColors.textSecondary, fontSize: 12, lineHeight: 17 },
+  orderMeta: { marginTop: 9, color: MavoraColors.secondary, fontSize: 12, fontWeight: "700", textTransform: "capitalize" },
+  orderApprovalButton: { minHeight: 44, marginTop: 14, alignItems: "center", justifyContent: "center", borderRadius: 10, backgroundColor: MavoraColors.secondary },
+  itemRow: { flexDirection: "row", justifyContent: "space-between", gap: 10, paddingVertical: 10, borderBottomWidth: 1, borderBottomColor: "#F0ECE8" },
+  itemCopy: { flex: 1 },
+  itemName: { color: MavoraColors.textPrimary, fontSize: 13, fontWeight: "700" },
+  itemSubtotal: { color: MavoraColors.textPrimary, fontSize: 12, fontWeight: "700" },
+  totalRow: { flexDirection: "row", justifyContent: "space-between", marginTop: 12 },
+  total: { color: MavoraColors.primary, fontSize: 15, fontWeight: "800" },
+  paymentStatus: { marginTop: 7, color: MavoraColors.textPrimary, fontSize: 12, fontWeight: "700", textTransform: "capitalize" },
+  receiptImage: { width: "100%", height: 280, marginTop: 12, backgroundColor: "#F7F2ED" },
+  paymentActions: { flexDirection: "row", gap: 9, marginTop: 14 },
+  rejectButton: { minHeight: 44, flex: 1, alignItems: "center", justifyContent: "center", borderWidth: 1, borderColor: MavoraColors.danger, borderRadius: 10 },
+  rejectButtonText: { color: MavoraColors.danger, fontSize: 12, fontWeight: "800" },
+  approveButton: { minHeight: 44, flex: 1, alignItems: "center", justifyContent: "center", borderRadius: 10, backgroundColor: MavoraColors.secondary },
+  approveButtonText: { color: "#FFFFFF", fontSize: 12, fontWeight: "800" },
+  disabledButton: { opacity: 0.6 },
+  error: { marginBottom: 10, padding: 10, borderRadius: 10, backgroundColor: "#FFF1EF", color: MavoraColors.danger, fontSize: 12 },
+  secondaryButton: { minHeight: 40, justifyContent: "center", marginTop: 6, paddingHorizontal: 14, borderWidth: 1, borderColor: MavoraColors.divider, borderRadius: 10 },
+  secondaryButtonText: { color: MavoraColors.secondary, fontSize: 12, fontWeight: "700" },
+});
