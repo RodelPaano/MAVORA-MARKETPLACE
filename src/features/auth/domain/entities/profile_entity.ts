@@ -7,6 +7,8 @@ export interface ProfileEntity {
   phoneNumber?: string;
   avatarUrl?: string;
   isSuspended: boolean;
+  ageVerified: boolean;
+  ageVerifiedAt?: Date;
   createdAt: Date;
   updatedAt: Date;
 }

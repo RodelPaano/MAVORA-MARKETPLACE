@@ -1,6 +1,8 @@
 import { SellerManagementDataSource } from "@/features/seller/data/datasources/seller-management-data-source";
 import { SellerInsightsDataSource } from "@/features/seller/data/datasources/seller-insights-data-source";
 import { SellerOrderDataSource } from "@/features/seller/data/datasources/seller-order-data-source";
+import { SellerReviewDataSource } from "@/features/seller/data/datasources/seller-review-data-source";
+import { ProductCostDataSource } from "@/features/seller/data/datasources/product-cost-data-source";
 import { BusinessMemberDataSource } from "@/features/seller/data/datasources/business-member-data-source";
 import { StaffInviteDataSource } from "@/features/seller/data/datasources/staff-invite-data-source";
 import { SellerApplicationDataSource } from "@/features/seller/data/datasources/seller-application-data-source";
@@ -8,6 +10,8 @@ import { AuthSellerAccessDataSource } from "@/features/seller/data/datasources/a
 import { SellerManagementRepositoryImpl } from "@/features/seller/data/repositories/seller-management.repository.impl";
 import { SellerInsightsRepositoryImpl } from "@/features/seller/data/repositories/seller-insights.repository.impl";
 import { SellerOrderRepositoryImpl } from "@/features/seller/data/repositories/seller-order.repository.impl";
+import { SellerReviewRepositoryImpl } from "@/features/seller/data/repositories/seller-review.repository.impl";
+import { ProductCostRepositoryImpl } from "@/features/seller/data/repositories/product-cost.repository.impl";
 import {
   BusinessMemberRepositoryImpl,
   SellerAccessRepositoryImpl,
@@ -130,6 +134,27 @@ import {
   VerifySellerPaymentUseCase,
 } from "@/features/seller/domain/usecases/seller-order-usecases";
 import {
+  FetchSellerReviewsUseCase,
+  summarizeSellerReviews,
+} from "@/features/seller/domain/usecases/seller-review-usecases";
+import {
+  DeleteProductCostItemUseCase,
+  FetchProductCostItemsUseCase,
+  FetchProductProfitUseCase,
+  SaveProductCostItemUseCase,
+  summarizeProductProfit,
+} from "@/features/seller/domain/usecases/product-cost-usecases";
+import type {
+  ProductCostItemEntity,
+  ProductProfitEntity,
+  ProductProfitSummaryEntity,
+} from "@/features/seller/domain/entities/product-cost.entity";
+import type { SaveProductCostItemInput } from "@/features/seller/domain/inputs/product-cost.inputs";
+import type {
+  SellerReviewEntity,
+  SellerReviewSummaryEntity,
+} from "@/features/seller/domain/entities/seller-review.entity";
+import {
   AddBusinessMemberUseCase,
   FetchBusinessMembersUseCase,
   FetchMySellerApplicationsUseCase,
@@ -169,6 +194,17 @@ export type {
   SellerOrder,
   SellerOrderSummary,
 } from "@/features/seller/data/models/seller-order.model";
+export type {
+  SellerReviewEntity,
+  SellerReviewSummaryEntity,
+} from "@/features/seller/domain/entities/seller-review.entity";
+export type {
+  ProductCostItemEntity,
+  ProductProfitEntity,
+  ProductProfitSummaryEntity,
+} from "@/features/seller/domain/entities/product-cost.entity";
+export type { SaveProductCostItemInput } from "@/features/seller/domain/inputs/product-cost.inputs";
+export { PRODUCT_COST_CATEGORIES } from "@/features/seller/domain/usecases/product-cost-usecases";
 export type { BusinessMember } from "@/features/seller/data/models/business-member.model";
 export type {
   CreatedStaffInvite,
@@ -197,6 +233,14 @@ const insightsRepository = new SellerInsightsRepositoryImpl(
 );
 const orderRepository = new SellerOrderRepositoryImpl(
   new SellerOrderDataSource(),
+  managementDataSource,
+);
+const reviewRepository = new SellerReviewRepositoryImpl(
+  new SellerReviewDataSource(),
+  managementDataSource,
+);
+const productCostRepository = new ProductCostRepositoryImpl(
+  new ProductCostDataSource(),
   managementDataSource,
 );
 const memberRepository = new BusinessMemberRepositoryImpl(
@@ -251,6 +295,11 @@ const getReceiptUrlUC = new GetSellerReceiptUrlUseCase(orderRepository);
 const approveOrderUC = new ApproveSellerOrderUseCase(orderRepository);
 const updateOrderStatusUC = new UpdateSellerOrderStatusUseCase(orderRepository);
 const verifyPaymentUC = new VerifySellerPaymentUseCase(orderRepository);
+const fetchSellerReviewsUC = new FetchSellerReviewsUseCase(reviewRepository);
+const fetchCostItemsUC = new FetchProductCostItemsUseCase(productCostRepository);
+const saveCostItemUC = new SaveProductCostItemUseCase(productCostRepository);
+const deleteCostItemUC = new DeleteProductCostItemUseCase(productCostRepository);
+const fetchProfitUC = new FetchProductProfitUseCase(productCostRepository);
 
 const fetchMembersUC = new FetchBusinessMembersUseCase(memberRepository);
 const addMemberUC = new AddBusinessMemberUseCase(memberRepository);
@@ -504,6 +553,16 @@ export function deleteSellerExpense(expenseId: string): Promise<void> {
   return deleteExpenseUC.execute(expenseId);
 }
 
+export {
+  ORDER_LIST_CATEGORIES,
+  ORDER_LIST_SORTS,
+  countOrdersByCategory,
+  filterAndSortOrderList,
+  orderListCategory,
+  type OrderListCategory,
+  type OrderListSort,
+} from "@/features/orders/domain/usecases/order-list";
+
 export async function fetchSellerOrders(
   profileId: string,
 ): Promise<SellerOrderSummary[]> {
@@ -540,6 +599,69 @@ export function verifySellerPayment(
   action: "approve" | "reject",
 ): Promise<void> {
   return verifyPaymentUC.execute(paymentId, action);
+}
+
+export async function getSellerCustomerIdPhotoUrl(
+  customerId: string,
+): Promise<string | null> {
+  const ds = new SellerOrderDataSource();
+  return ds.getCustomerIdPhotoUrl(customerId);
+}
+
+export async function getSellerCustomerVerificationPhotos(
+  customerId: string,
+): Promise<{ idPhotoUrl: string | null; selfieUrl: string | null }> {
+  const ds = new SellerOrderDataSource();
+  return ds.getCustomerVerificationPhotos(customerId);
+}
+
+/** Read-only list of reviews written for the seller's products. */
+export async function fetchSellerReviews(
+  profileId: string,
+): Promise<SellerReviewEntity[]> {
+  return fetchSellerReviewsUC.execute(profileId);
+}
+
+/** Reviews plus the rating summary (average, total, per-star counts). */
+export async function fetchSellerReviewOverview(profileId: string): Promise<{
+  reviews: SellerReviewEntity[];
+  summary: SellerReviewSummaryEntity;
+}> {
+  const reviews = await fetchSellerReviewsUC.execute(profileId);
+  return { reviews, summary: summarizeSellerReviews(reviews) };
+}
+
+/** Cost breakdown items (ingredients, packaging, etc.) for a product. */
+export function fetchSellerProductCostItems(
+  profileId: string,
+  productId?: string,
+): Promise<ProductCostItemEntity[]> {
+  return fetchCostItemsUC.execute(profileId, productId);
+}
+
+export function saveSellerProductCostItem(
+  input: SaveProductCostItemInput,
+): Promise<void> {
+  return saveCostItemUC.execute(input);
+}
+
+export function deleteSellerProductCostItem(itemId: string): Promise<void> {
+  return deleteCostItemUC.execute(itemId);
+}
+
+/** Per-product revenue, cost of goods, expenses, and profit. */
+export async function fetchSellerProductProfit(
+  profileId: string,
+  fromDate: string,
+  toDate: string,
+): Promise<ProductProfitEntity[]> {
+  return fetchProfitUC.execute(profileId, fromDate, toDate);
+}
+
+export function summarizeSellerProductProfit(
+  rows: ProductProfitEntity[],
+): ProductProfitSummaryEntity {
+  return summarizeProductProfit(rows);
 }
 
 export async function fetchBusinessMembers(

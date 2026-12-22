@@ -86,6 +86,8 @@ type RawExpenseRow = {
   amount: number | string;
   description: string | null;
   expense_date: string;
+  product_id?: string | null;
+  products?: { name: string | null } | { name: string | null }[] | null;
 };
 
 /** Local calendar day key, so the chart follows the shop's own day. */
@@ -377,7 +379,32 @@ export class SellerInsightsDataSource implements ISellerInsightsDataSource {
   }
 
   async fetchExpenses(businessId: string): Promise<SellerExpense[]> {
+    const mapRows = (rows: RawExpenseRow[]) =>
+      rows.map((row) => {
+        const product = Array.isArray(row.products) ? row.products[0] ?? null : row.products;
+        return {
+          id: row.id,
+          category: row.category,
+          amount: Number(row.amount),
+          description: row.description,
+          expenseDate: row.expense_date,
+          productId: row.product_id ?? null,
+          productName: product?.name?.trim() || null,
+        };
+      });
     try {
+      // With migration 0085: also read the linked product.
+      try {
+        const { data, error } = await requireSupabase()
+          .from(AppTables.expenses)
+          .select("id, category, amount, description, expense_date, product_id, products(name)")
+          .eq("business_id", businessId)
+          .order("expense_date", { ascending: false })
+          .limit(100);
+        if (!error) return mapRows((data ?? []) as unknown as RawExpenseRow[]);
+      } catch {
+        // Fall through to the pre-0085 select.
+      }
       const { data, error } = await requireSupabase()
         .from(AppTables.expenses)
         .select("id, category, amount, description, expense_date")
@@ -385,14 +412,7 @@ export class SellerInsightsDataSource implements ISellerInsightsDataSource {
         .order("expense_date", { ascending: false })
         .limit(100);
       if (error) throw error;
-
-      return ((data ?? []) as RawExpenseRow[]).map((row) => ({
-        id: row.id,
-        category: row.category,
-        amount: Number(row.amount),
-        description: row.description,
-        expenseDate: row.expense_date,
-      }));
+      return mapRows((data ?? []) as unknown as RawExpenseRow[]);
     } catch (error) {
       throw mapError(error);
     }
@@ -405,18 +425,27 @@ export class SellerInsightsDataSource implements ISellerInsightsDataSource {
     amount: number;
     description: string | null;
     expenseDate: string;
+    productId?: string | null;
   }): Promise<void> {
     try {
-      const { error } = await requireSupabase()
-        .from(AppTables.expenses)
-        .insert({
-          business_id: input.businessId,
-          created_by: input.createdBy,
-          category: input.category,
-          amount: Math.round(input.amount * 100) / 100,
-          description: input.description?.trim() || null,
-          expense_date: input.expenseDate,
-        });
+      const client = requireSupabase();
+      const base = {
+        business_id: input.businessId,
+        created_by: input.createdBy,
+        category: input.category,
+        amount: Math.round(input.amount * 100) / 100,
+        description: input.description?.trim() || null,
+        expense_date: input.expenseDate,
+      };
+      if (input.productId) {
+        const { error } = await client
+          .from(AppTables.expenses)
+          .insert({ ...base, product_id: input.productId });
+        if (!error) return;
+        // Before migration 0085 the product_id column is missing: save anyway.
+        if (!String(error.message ?? "").includes("product_id")) throw error;
+      }
+      const { error } = await client.from(AppTables.expenses).insert(base);
       if (error) throw error;
     } catch (error) {
       throw mapError(error);
@@ -563,6 +592,7 @@ export async function createSellerExpense(input: {
   amount: number;
   description: string | null;
   expenseDate: string;
+  productId?: string | null;
 }): Promise<void> {
   if (!AppRateLimits.sensitiveActions.tryRegister(`expense:${input.createdBy}`)) {
     throw RateLimitExceededError();

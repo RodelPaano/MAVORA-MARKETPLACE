@@ -26,14 +26,6 @@ import {
   View,
 } from "react-native";
 
-const fallbackCategories = [
-  { id: "other", name: "Other" },
-  { id: "bakery", name: "Bakery" },
-  { id: "seafood", name: "Seafood" },
-  { id: "meat", name: "Meat" },
-  { id: "beverages", name: "Beverages" },
-];
-
 const styles = StyleSheet.create({
   popularSection: { marginBottom: 18 },
   popularHeader: { marginBottom: 10 },
@@ -54,7 +46,8 @@ const styles = StyleSheet.create({
 
 export default function GuestHomeScreen() {
   const router = useRouter();
-  const { user } = useAuth();
+  const { user, role, canAccessSeller } = useAuth();
+  const showSellerCta = !(user && (role === "admin" || role === "seller" || canAccessSeller));
   const { width, height } = useWindowDimensions();
 
   // Responsive Breakpoints
@@ -88,7 +81,7 @@ export default function GuestHomeScreen() {
     reload,
   } = useMarketplace(
     {
-      categories: fallbackCategories,
+      categories: [],
       businesses: [],
       products: [],
     },
@@ -115,6 +108,7 @@ export default function GuestHomeScreen() {
   }, [reload]);
 
   const handleBecomeSeller = () => {
+    if (!showSellerCta) return;
     router.push(user ? "/apply-seller" : "/sign-up");
   };
 
@@ -192,6 +186,7 @@ export default function GuestHomeScreen() {
         onSettingsPress={handleSettings}
         onNotificationsPress={handleNotifications}
         onBecomeSellerPress={handleBecomeSeller}
+        showBecomeSeller={showSellerCta}
       />
 
       {/* Horizontal Category Chips Row */}

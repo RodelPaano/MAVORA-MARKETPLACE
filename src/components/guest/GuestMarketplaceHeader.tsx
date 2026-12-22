@@ -14,6 +14,7 @@ interface GuestMarketplaceHeaderProps {
   onSettingsPress?: () => void;
   onNotificationsPress?: () => void;
   onBecomeSellerPress?: () => void;
+  showBecomeSeller?: boolean;
 }
 
 export const GuestMarketplaceHeader = ({
@@ -26,6 +27,7 @@ export const GuestMarketplaceHeader = ({
   onSettingsPress,
   onNotificationsPress,
   onBecomeSellerPress,
+  showBecomeSeller = true,
 }: GuestMarketplaceHeaderProps) => {
   return (
     <View
@@ -88,7 +90,7 @@ export const GuestMarketplaceHeader = ({
           ) : null}
         </View>
 
-                  {!isDesktop ? (
+                  {showBecomeSeller && !isDesktop ? (
             <Pressable
             onPress={onBecomeSellerPress}
             accessibilityRole="button"

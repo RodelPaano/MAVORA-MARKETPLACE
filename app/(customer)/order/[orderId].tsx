@@ -23,6 +23,7 @@ import {
   orderStatusLabel,
 } from "@/core/constants/status";
 import { useAuth } from "@/features/auth/presentation/providers/auth-provider";
+import { OrderDoneCheck } from "@/features/shared/presentation/components/order-done-check";
 import {
   fetchCustomerOrder,
   type CustomerOrderDetail,
@@ -166,7 +167,10 @@ export default function CustomerOrderDetailScreen() {
 
         <View style={styles.statusCard}>
           <Text style={styles.statusLabel}>Current status</Text>
-          <Text style={styles.statusValue}>{orderStatusLabel(order.status)}</Text>
+          <View style={styles.statusValueRow}>
+            <Text style={styles.statusValue}>{orderStatusLabel(order.status)}</Text>
+            <OrderDoneCheck status={order.status} size={22} />
+          </View>
           <Text style={styles.secondaryText}>
             {order.fulfillment_type === "pickup" ? "Pickup" : "Delivery"}
             {order.branches?.branch_name ? ` · ${order.branches.branch_name}` : ""}
@@ -207,7 +211,10 @@ export default function CustomerOrderDetailScreen() {
                   ) : null}
                 </View>
                 <View style={styles.timelineCopy}>
-                  <Text style={styles.timelineTitle}>{orderStatusLabel(entry.status)}</Text>
+                  <View style={styles.timelineTitleRow}>
+                    <Text style={styles.timelineTitle}>{orderStatusLabel(entry.status)}</Text>
+                    <OrderDoneCheck status={entry.status} size={14} />
+                  </View>
                   <Text style={styles.secondaryText}>{formatDate(entry.created_at)}</Text>
                   {entry.notes ? (
                     <Text style={styles.timelineNotes}>{entry.notes}</Text>
@@ -484,9 +491,14 @@ const styles = StyleSheet.create({
     fontSize: 13,
     fontWeight: "800",
   },
-  statusValue: {
+  statusValueRow: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 7,
     marginTop: 3,
     marginBottom: 3,
+  },
+  statusValue: {
     color: MavoraColors.primary,
     fontSize: 20,
     fontWeight: "800",
@@ -511,6 +523,7 @@ const styles = StyleSheet.create({
   timelineDotActive: { backgroundColor: MavoraColors.secondary },
   timelineLine: { flex: 1, width: 1.5, marginVertical: 2, backgroundColor: "#EEE8E2" },
   timelineCopy: { flex: 1, paddingBottom: 12 },
+  timelineTitleRow: { flexDirection: "row", alignItems: "center", gap: 5 },
   timelineTitle: { color: MavoraColors.textPrimary, fontSize: 13, fontWeight: "700" },
   timelineNotes: {
     marginTop: 3,

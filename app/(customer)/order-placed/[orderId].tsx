@@ -14,6 +14,7 @@ import { MavoraMascot } from "@/components/brand/mavora-mascot";
 import { MavoraColors } from "@/constants/theme";
 import { orderStatusLabel } from "@/core/constants/status";
 import { useAuth } from "@/features/auth/presentation/providers/auth-provider";
+import { OrderDoneCheck } from "@/features/shared/presentation/components/order-done-check";
 import {
   fetchCustomerOrder,
   type CustomerOrderDetail,
@@ -149,6 +150,7 @@ export default function OrderPlacedScreen() {
               <Text style={styles.orderNumber}>#MV-{orderNumber}</Text>
             </View>
             <View style={[styles.statusPill, { backgroundColor: pill.backgroundColor }]}>
+              <OrderDoneCheck status={status} size={13} />
               <Text style={[styles.statusPillText, { color: pill.color }]}>
                 {orderStatusLabel(status)}
               </Text>
@@ -337,6 +339,9 @@ const styles = StyleSheet.create({
     letterSpacing: -0.6,
   },
   statusPill: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 5,
     paddingHorizontal: 12,
     paddingVertical: 6,
     borderRadius: 14,

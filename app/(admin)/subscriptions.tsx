@@ -1,5 +1,6 @@
 import { Ionicons } from "@expo/vector-icons";
-import { useCallback, useEffect, useState } from "react";
+import { useLocalSearchParams } from "expo-router";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   ActivityIndicator,
   Image,
@@ -14,9 +15,15 @@ import {
 
 import { MavoraColors } from "@/constants/theme";
 import {
+  AdminPeriodTabs,
+  AdminSearchField,
+} from "@/features/admin/presentation/components/admin-list-controls";
+import {
   fetchAdminSubscriptionPayments,
   fetchAdminSubscriptionReceiptUrl,
+  matchesAdminPeriod,
   reviewSubscriptionPayment,
+  type AdminPeriod,
   type AdminSubscriptionPayment,
 } from "@/features/admin/presentation/controllers/admin.controller";
 
@@ -56,6 +63,8 @@ const statusLabel = (status: string) => {
 
 const businessInitial = (name: string) => (name.trim().charAt(0) || "B").toUpperCase();
 
+type PaymentFilter = "all" | "pending" | "approved" | "rejected";
+
 function DetailRow({ label, value }: { label: string; value: string }) {
   return (
     <View style={styles.detailRow}>
@@ -67,6 +76,9 @@ function DetailRow({ label, value }: { label: string; value: string }) {
 
 export default function AdminSubscriptionsScreen() {
   const [payments, setPayments] = useState<AdminSubscriptionPayment[]>([]);
+  const [filter, setFilter] = useState<PaymentFilter>("all");
+  const [period, setPeriod] = useState<AdminPeriod>("all");
+  const [search, setSearch] = useState("");
   const [isLoading, setIsLoading] = useState(true);
   const [busyId, setBusyId] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -74,6 +86,9 @@ export default function AdminSubscriptionsScreen() {
   const [receiptUrl, setReceiptUrl] = useState<string | null>(null);
   const [isLoadingReceipt, setIsLoadingReceipt] = useState(false);
   const [receiptError, setReceiptError] = useState<string | null>(null);
+  const params = useLocalSearchParams<{ paymentId?: string }>();
+  const paramPaymentId = Array.isArray(params.paymentId) ? params.paymentId[0] : params.paymentId;
+  const handledPayment = useRef<string | null>(null);
 
   const load = useCallback(async () => {
     setIsLoading(true);
@@ -101,7 +116,7 @@ export default function AdminSubscriptionsScreen() {
     };
   }, [load]);
 
-  const openDetails = async (payment: AdminSubscriptionPayment) => {
+  const openDetails = useCallback(async (payment: AdminSubscriptionPayment) => {
     setSelected(payment);
     setReceiptUrl(null);
     setReceiptError(null);
@@ -115,7 +130,14 @@ export default function AdminSubscriptionsScreen() {
     } finally {
       setIsLoadingReceipt(false);
     }
-  };
+  }, []);
+
+  useEffect(() => {
+    if (!paramPaymentId || isLoading || handledPayment.current === paramPaymentId) return;
+    handledPayment.current = paramPaymentId;
+    const target = payments.find((payment) => payment.id === paramPaymentId);
+    if (target) void openDetails(target);
+  }, [isLoading, openDetails, paramPaymentId, payments]);
 
   const closeDetails = () => {
     setSelected(null);
@@ -136,9 +158,30 @@ export default function AdminSubscriptionsScreen() {
     }
   };
 
-  const pendingCount = payments.filter((payment) => payment.status === "pending").length;
-  const approvedCount = payments.filter((payment) => payment.status === "approved").length;
-  const rejectedCount = payments.filter((payment) => payment.status === "rejected").length;
+  const basePayments = useMemo(() => {
+    const term = search.trim().toLowerCase();
+    return payments.filter((payment) => {
+      if (!matchesAdminPeriod(payment.createdAt, period)) return false;
+      if (!term) return true;
+      return [
+        payment.businessName,
+        payment.planName ?? "",
+        payment.method,
+        payment.reference ?? "",
+        payment.status,
+      ]
+        .join(" ")
+        .toLowerCase()
+        .includes(term);
+    });
+  }, [payments, period, search]);
+  const pendingCount = basePayments.filter((payment) => payment.status === "pending").length;
+  const approvedCount = basePayments.filter((payment) => payment.status === "approved").length;
+  const rejectedCount = basePayments.filter((payment) => payment.status === "rejected").length;
+  const visiblePayments =
+    filter === "all" ? basePayments : basePayments.filter((payment) => payment.status === filter);
+  const filterLabel =
+    filter === "pending" ? "pending" : filter === "approved" ? "approved" : filter === "rejected" ? "rejected" : "";
 
   return (
     <>
@@ -165,28 +208,56 @@ export default function AdminSubscriptionsScreen() {
           </Text>
         </View>
 
+        <AdminSearchField
+          value={search}
+          onChangeText={setSearch}
+          placeholder="Search business, plan, method, or reference"
+        />
+        <AdminPeriodTabs value={period} onChange={setPeriod} />
+
+        <View style={styles.filterHeader}>
+          <Pressable
+            accessibilityRole="button"
+            accessibilityState={{ selected: filter === "all" }}
+            onPress={() => setFilter("all")}
+            style={[styles.allChip, filter === "all" && styles.allChipActive]}>
+            <Text style={[styles.allChipText, filter === "all" && styles.allChipTextActive]}>
+              All payments ({basePayments.length})
+            </Text>
+          </Pressable>
+          <Text style={styles.filterHint}>Tap a card to show that list</Text>
+        </View>
+
         <View style={styles.summaryRow}>
-          <View style={styles.summaryCard}>
-            <View style={[styles.summaryIcon, { backgroundColor: "#FFF5D9" }]}>
-              <Ionicons name="time-outline" size={16} color="#9A6B00" />
-            </View>
-            <Text style={styles.summaryValue}>{pendingCount}</Text>
-            <Text style={styles.summaryLabel}>Pending</Text>
-          </View>
-          <View style={styles.summaryCard}>
-            <View style={[styles.summaryIcon, { backgroundColor: "#E7F4EA" }]}>
-              <Ionicons name="checkmark-circle-outline" size={16} color={MavoraColors.success} />
-            </View>
-            <Text style={styles.summaryValue}>{approvedCount}</Text>
-            <Text style={styles.summaryLabel}>Approved</Text>
-          </View>
-          <View style={styles.summaryCard}>
-            <View style={[styles.summaryIcon, { backgroundColor: "#FFF1EF" }]}>
-              <Ionicons name="close-circle-outline" size={16} color={MavoraColors.danger} />
-            </View>
-            <Text style={styles.summaryValue}>{rejectedCount}</Text>
-            <Text style={styles.summaryLabel}>Rejected</Text>
-          </View>
+          {(
+            [
+              { key: "pending", label: "Pending", count: pendingCount, bg: "#FFF5D9", icon: "time-outline" as const, color: "#9A6B00" },
+              { key: "approved", label: "Approved", count: approvedCount, bg: "#E7F4EA", icon: "checkmark-circle-outline" as const, color: MavoraColors.success },
+              { key: "rejected", label: "Rejected", count: rejectedCount, bg: "#FFF1EF", icon: "close-circle-outline" as const, color: MavoraColors.danger },
+            ] as const
+          ).map((card) => {
+            const active = filter === card.key;
+            return (
+              <Pressable
+                key={card.key}
+                accessibilityRole="button"
+                accessibilityState={{ selected: active }}
+                onPress={() => setFilter(card.key)}
+                style={({ pressed }) => [
+                  styles.summaryCard,
+                  active && styles.summaryCardActive,
+                  pressed && styles.pressed,
+                ]}>
+                <View style={[styles.summaryIcon, { backgroundColor: card.bg }]}>
+                  <Ionicons name={card.icon} size={16} color={card.color} />
+                </View>
+                <Text style={styles.summaryValue}>{card.count}</Text>
+                <Text style={[styles.summaryLabel, active && styles.summaryLabelActive]}>
+                  {card.label}
+                </Text>
+              </Pressable>
+            );
+          })}
         </View>
 
         {error ? (
@@ -204,19 +275,27 @@ export default function AdminSubscriptionsScreen() {
             <ActivityIndicator size="large" color={MavoraColors.admin} />
             <Text style={styles.secondaryText}>Loading payments…</Text>
           </View>
-        ) : payments.length === 0 ? (
+        ) : visiblePayments.length === 0 ? (
           <View style={styles.emptyState}>
             <View style={styles.emptyIcon}>
               <Ionicons name="card-outline" size={30} color={MavoraColors.admin} />
             </View>
-            <Text style={styles.emptyTitle}>No payments yet</Text>
+            <Text style={styles.emptyTitle}>
+              {basePayments.length === 0
+                ? payments.length === 0
+                  ? "No payments yet"
+                  : "No payments in this filter"
+                : `No ${filterLabel} payments`}
+            </Text>
             <Text style={styles.secondaryText}>
-              Seller subscription payments will appear here.
+              {payments.length === 0
+                ? "Seller subscription payments will appear here."
+                : "Try another period, search, or card above."}
             </Text>
           </View>
         ) : (
           <View style={styles.list}>
-            {payments.map((payment) => {
+            {visiblePayments.map((payment) => {
               const colors = statusColor(payment.status);
               return (
                 <Pressable
@@ -441,6 +520,26 @@ const styles = StyleSheet.create({
     fontSize: 13,
     lineHeight: 19,
   },
+  filterHeader: {
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "space-between",
+    gap: 8,
+    marginBottom: 10,
+  },
+  allChip: {
+    minHeight: 32,
+    justifyContent: "center",
+    paddingHorizontal: 11,
+    borderRadius: 10,
+    borderWidth: 1,
+    borderColor: "#E7E1DA",
+    backgroundColor: "#FFFFFF",
+  },
+  allChipActive: { backgroundColor: "#E8EBF5", borderColor: "#B9C1DE" },
+  allChipText: { color: MavoraColors.textSecondary, fontSize: 11, fontWeight: "700" },
+  allChipTextActive: { color: MavoraColors.admin, fontWeight: "800" },
+  filterHint: { flex: 1, textAlign: "right", color: MavoraColors.textSecondary, fontSize: 10 },
   summaryRow: { flexDirection: "row", gap: 10, marginBottom: 16 },
   summaryCard: {
     flex: 1,
@@ -450,6 +549,12 @@ const styles = StyleSheet.create({
     borderColor: "#E7E1DA",
     backgroundColor: "#FFFFFF",
   },
+  summaryCardActive: {
+    borderColor: MavoraColors.admin,
+    backgroundColor: "#F5F6FC",
+  },
+  summaryLabelActive: { color: MavoraColors.admin, fontWeight: "800" },
+  pressed: { opacity: 0.85 },
   summaryIcon: {
     width: 28,
     height: 28,

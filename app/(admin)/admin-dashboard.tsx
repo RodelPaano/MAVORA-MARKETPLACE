@@ -13,10 +13,12 @@ import {
 } from "react-native";
 
 import { MavoraColors } from "@/constants/theme";
+import { orderStatusLabel } from "@/core/constants/status";
 import {
   CHART_COLORS,
   DonutChart,
 } from "@/features/shared/presentation/components/charts/donut-chart";
+import { OrderDoneCheck } from "@/features/shared/presentation/components/order-done-check";
 import {
   fetchAdminApplications,
   fetchAdminBusinesses,
@@ -46,12 +48,28 @@ const formatDate = (value: string) => {
   });
 };
 
+const formatStatusLabel = (value: string) =>
+  value
+    .replace(/_/g, " ")
+    .replace(/\b\w/g, (letter) => letter.toUpperCase());
+
 type ManagementCard = {
   href: Href;
   label: string;
   description: string;
   icon: keyof typeof Ionicons.glyphMap;
   tone: "admin" | "secondary" | "info" | "warning";
+};
+
+type ActivityItem = {
+  id: string;
+  title: string;
+  detail: string;
+  date: string;
+  icon: keyof typeof Ionicons.glyphMap;
+  tone: ManagementCard["tone"];
+  href: Href;
+  orderStatus?: string;
 };
 
 const MANAGEMENT_CARDS: ManagementCard[] = [
@@ -70,6 +88,13 @@ const MANAGEMENT_CARDS: ManagementCard[] = [
     tone: "info",
   },
   {
+    href: "/sellers",
+    label: "Sellers",
+    description: "Seller accounts and store status",
+    icon: "people-circle-outline",
+    tone: "secondary",
+  },
+  {
     href: "/admin-orders",
     label: "Orders",
     description: "Monitor orders across the platform",
@@ -84,6 +109,13 @@ const MANAGEMENT_CARDS: ManagementCard[] = [
     tone: "warning",
   },
   {
+    href: "/admin-notifications",
+    label: "Notifications",
+    description: "Platform alerts and system updates",
+    icon: "notifications-outline",
+    tone: "info",
+  },
+  {
     href: "/categories",
     label: "Categories",
     description: "Manage marketplace categories",
@@ -91,11 +123,25 @@ const MANAGEMENT_CARDS: ManagementCard[] = [
     tone: "admin",
   },
   {
+    href: "/admin-reviews",
+    label: "Reviews",
+    description: "Read customer reviews and ratings",
+    icon: "star-outline",
+    tone: "warning",
+  },
+  {
     href: "/users",
     label: "Users",
     description: "Accounts, roles and suspension",
     icon: "people-outline",
     tone: "info",
+  },
+  {
+    href: "/staff",
+    label: "Staff",
+    description: "Monitor staff and stop bad access",
+    icon: "briefcase-outline",
+    tone: "secondary",
   },
 ];
 
@@ -168,6 +214,51 @@ export default function AdminDashboardScreen() {
     [businesses],
   );
   const recentOrders = useMemo(() => orders.slice(0, 5), [orders]);
+  const activityLog = useMemo<ActivityItem[]>(() => {
+    const entries: ActivityItem[] = [
+      ...orders.map((order) => ({
+        id: `order-${order.id}`,
+        title: `Order #${order.orderNumber}`,
+        detail: `${order.businessName} · ${formatPrice(order.total)}`,
+        date: order.createdAt,
+        icon: "receipt-outline" as const,
+        tone: "secondary" as const,
+        href: "/admin-orders" as Href,
+        orderStatus: order.status,
+      })),
+      ...applications.map((item) => ({
+        id: `application-${item.id}`,
+        title: `Application · ${item.businessName}`,
+        detail: `${item.applicantName} · ${formatStatusLabel(item.status)}`,
+        date: item.createdAt,
+        icon: "document-text-outline" as const,
+        tone: "info" as const,
+        href: "/applications" as Href,
+      })),
+      ...payments.map((item) => ({
+        id: `payment-${item.id}`,
+        title: `Subscription · ${item.businessName}`,
+        detail: `${item.planName ?? "Plan"} · ${formatPrice(item.amount)} · ${formatStatusLabel(item.status)}`,
+        date: item.createdAt,
+        icon: "card-outline" as const,
+        tone: "warning" as const,
+        href: "/subscriptions" as Href,
+      })),
+      ...businesses.map((item) => ({
+        id: `business-${item.id}`,
+        title: `Business · ${item.name}`,
+        detail: `${item.ownerName} · ${formatStatusLabel(item.status)}`,
+        date: item.createdAt,
+        icon: "storefront-outline" as const,
+        tone: "admin" as const,
+        href: "/businesses" as Href,
+      })),
+    ];
+    return entries
+      .filter((entry) => !Number.isNaN(new Date(entry.date).getTime()))
+      .sort((a, b) => new Date(b.date).getTime() - new Date(a.date).getTime())
+      .slice(0, 8);
+  }, [applications, businesses, orders, payments]);
   const statCards: {
     label: string;
     value: string;
@@ -254,13 +345,22 @@ export default function AdminDashboardScreen() {
             Last 30 days across every business on MAVORA.
           </Text>
         </View>
-        <Pressable
-          accessibilityRole="button"
-          accessibilityLabel="Refresh dashboard"
-          onPress={() => void load()}
-          style={styles.refreshButton}>
-          <Ionicons name="refresh" size={18} color={MavoraColors.admin} />
-        </Pressable>
+        <View style={styles.headerActions}>
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel="Open admin notifications"
+            onPress={() => router.push("/admin-notifications")}
+            style={styles.refreshButton}>
+            <Ionicons name="notifications-outline" size={18} color={MavoraColors.admin} />
+          </Pressable>
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel="Refresh dashboard"
+            onPress={() => void load()}
+            style={styles.refreshButton}>
+            <Ionicons name="refresh" size={18} color={MavoraColors.admin} />
+          </Pressable>
+        </View>
       </View>
 
       {error ? (
@@ -280,6 +380,16 @@ export default function AdminDashboardScreen() {
         </View>
       ) : summary ? (
         <>
+          <View style={styles.sectionHeading}>
+            <View style={styles.sectionHeadingCopy}>
+              <Text style={[styles.sectionTitle, styles.sectionTitleFlush]}>
+                At a glance
+              </Text>
+              <Text style={styles.sectionSubtitle}>
+                Live platform counts from the last 30 days
+              </Text>
+            </View>
+          </View>
           <View style={styles.statsGrid}>
             {statCards.map((card) => (
               <View
@@ -465,7 +575,7 @@ export default function AdminDashboardScreen() {
       </View>
 
       <View style={styles.sectionHeading}>
-        <View>
+        <View style={styles.sectionHeadingCopy}>
           <Text style={styles.sectionTitle}>Recent orders</Text>
           <Text style={styles.sectionSubtitle}>The newest orders across the platform</Text>
         </View>
@@ -484,21 +594,33 @@ export default function AdminDashboardScreen() {
       ) : recentOrders.length ? (
         <View style={styles.orderList}>
           {recentOrders.map((order) => (
-            <View key={order.id} style={styles.orderCard}>
+            <Pressable
+              key={order.id}
+              accessibilityRole="button"
+              onPress={() => router.push("/admin-orders")}
+              style={({ pressed }) => [styles.orderCard, pressed && styles.pressed]}>
               <View style={styles.orderIcon}>
                 <Ionicons name="receipt-outline" size={17} color={MavoraColors.admin} />
               </View>
               <View style={styles.orderCopy}>
-                <Text style={styles.orderTitle}>Order #{order.orderNumber}</Text>
+                <Text numberOfLines={1} style={styles.orderTitle}>
+                  Order #{order.orderNumber}
+                </Text>
                 <Text numberOfLines={1} style={styles.orderMeta}>
                   {order.businessName} · {order.branchName}
                 </Text>
               </View>
               <View style={styles.orderValue}>
                 <Text style={styles.orderTotal}>{formatPrice(order.total)}</Text>
+                <View style={styles.orderStatusRow}>
+                  <OrderDoneCheck status={order.status} size={12} />
+                  <Text numberOfLines={1} style={styles.orderStatus}>
+                    {orderStatusLabel(order.status)}
+                  </Text>
+                </View>
                 <Text style={styles.orderDate}>{formatDate(order.createdAt)}</Text>
               </View>
-            </View>
+            </Pressable>
           ))}
         </View>
       ) : !isLoading ? (
@@ -506,6 +628,71 @@ export default function AdminDashboardScreen() {
           <Ionicons name="receipt-outline" size={30} color={MavoraColors.admin} />
           <Text style={styles.emptyTitle}>No orders yet</Text>
           <Text style={styles.secondaryText}>Customer orders will appear here.</Text>
+        </View>
+      ) : null}
+
+      <View style={styles.sectionHeading}>
+        <View style={styles.sectionHeadingCopy}>
+          <Text style={[styles.sectionTitle, styles.sectionTitleFlush]}>Activity log</Text>
+          <Text style={styles.sectionSubtitle}>
+            Latest orders, applications, payments, and businesses
+          </Text>
+        </View>
+      </View>
+
+      {isLoading && activityLog.length === 0 ? (
+        <View style={styles.emptyState}>
+          <ActivityIndicator size="large" color={MavoraColors.admin} />
+        </View>
+      ) : activityLog.length ? (
+        <View style={styles.activityList}>
+          {activityLog.map((item) => (
+            <Pressable
+              key={item.id}
+              accessibilityRole="button"
+              onPress={() => router.push(item.href)}
+              style={({ pressed }) => [
+                styles.activityCard,
+                isCompact && styles.activityCardCompact,
+                pressed && styles.pressed,
+              ]}>
+              <View
+                style={[
+                  styles.activityIcon,
+                  isCompact && styles.activityIconCompact,
+                  styles[`${item.tone}Icon`],
+                ]}>
+                <Ionicons name={item.icon} size={16} color={toneColor(item.tone)} />
+              </View>
+              <View style={styles.activityCopy}>
+                <Text numberOfLines={1} style={styles.activityTitle}>
+                  {item.title}
+                </Text>
+                <Text numberOfLines={1} style={styles.activityDetail}>
+                  {item.detail}
+                </Text>
+              </View>
+              <View style={[styles.activitySide, isCompact && styles.activitySideCompact]}>
+                {item.orderStatus ? (
+                  <View style={styles.orderStatusRow}>
+                    <OrderDoneCheck status={item.orderStatus} size={12} />
+                    <Text numberOfLines={1} style={styles.orderStatus}>
+                      {orderStatusLabel(item.orderStatus)}
+                    </Text>
+                  </View>
+                ) : null}
+                <Text numberOfLines={1} style={styles.activityDate}>
+                  {formatDate(item.date)}
+                </Text>
+              </View>
+            </Pressable>
+          ))}
+        </View>
+      ) : !isLoading ? (
+        <View style={styles.emptyState}>
+          <Ionicons name="pulse-outline" size={30} color={MavoraColors.admin} />
+          <Text style={styles.emptyTitle}>No activity yet</Text>
+          <Text style={styles.secondaryText}>Platform activity will appear here.</Text>
         </View>
       ) : null}
     </ScrollView>
@@ -545,6 +732,7 @@ const styles = StyleSheet.create({
   eyebrow: { color: MavoraColors.admin, fontSize: 10, fontWeight: "800", letterSpacing: 1.2 },
   title: { color: MavoraColors.textPrimary, fontSize: 28, fontWeight: "800" },
   intro: { color: MavoraColors.textSecondary, fontSize: 13, lineHeight: 19 },
+  headerActions: { flexDirection: "row", alignItems: "center", gap: 8 },
   refreshButton: {
     width: 40,
     height: 40,
@@ -619,6 +807,7 @@ const styles = StyleSheet.create({
     fontSize: 16,
     fontWeight: "800",
   },
+  sectionTitleFlush: { marginTop: 0, marginBottom: 0 },
   sectionHeading: {
     flexDirection: "row",
     alignItems: "center",
@@ -627,6 +816,7 @@ const styles = StyleSheet.create({
     marginTop: 6,
   },
   sectionSubtitle: { marginTop: 2, color: MavoraColors.textSecondary, fontSize: 12 },
+  sectionHeadingCopy: { flex: 1, minWidth: 0 },
   attentionGrid: { flexDirection: "row", flexWrap: "wrap", gap: 10 },
   attentionCard: {
     flexGrow: 1,
@@ -743,10 +933,48 @@ const styles = StyleSheet.create({
     borderRadius: 11,
     backgroundColor: "#E8EBF5",
   },
-  orderCopy: { flex: 1, gap: 2 },
+  orderCopy: { flex: 1, minWidth: 0, gap: 2 },
   orderTitle: { color: MavoraColors.textPrimary, fontSize: 13, fontWeight: "800" },
   orderMeta: { color: MavoraColors.textSecondary, fontSize: 11 },
   orderValue: { alignItems: "flex-end", gap: 2 },
   orderTotal: { color: MavoraColors.admin, fontSize: 13, fontWeight: "800" },
   orderDate: { color: MavoraColors.textSecondary, fontSize: 10 },
+  orderStatusRow: { flexDirection: "row", alignItems: "center", gap: 4, maxWidth: "100%" },
+  orderStatus: {
+    flexShrink: 1,
+    color: MavoraColors.secondary,
+    fontSize: 10,
+    fontWeight: "700",
+    textTransform: "capitalize",
+  },
+  activityList: {
+    borderWidth: 1,
+    borderColor: MavoraColors.divider,
+    borderRadius: 14,
+    backgroundColor: "#FFFFFF",
+    overflow: "hidden",
+  },
+  activityCard: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 10,
+    padding: 12,
+    borderBottomWidth: 1,
+    borderBottomColor: "#F0ECE8",
+  },
+  activityCardCompact: { gap: 8, padding: 10 },
+  activityIcon: {
+    width: 34,
+    height: 34,
+    alignItems: "center",
+    justifyContent: "center",
+    borderRadius: 10,
+  },
+  activityIconCompact: { width: 30, height: 30, borderRadius: 9 },
+  activityCopy: { flex: 1, minWidth: 0, gap: 2 },
+  activityTitle: { color: MavoraColors.textPrimary, fontSize: 12, fontWeight: "800" },
+  activityDetail: { color: MavoraColors.textSecondary, fontSize: 11 },
+  activitySide: { alignItems: "flex-end", flexShrink: 0, gap: 3, maxWidth: 120 },
+  activitySideCompact: { maxWidth: 86 },
+  activityDate: { color: MavoraColors.textSecondary, fontSize: 10 },
 });

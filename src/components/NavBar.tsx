@@ -174,7 +174,8 @@ export const NavBar = ({
 }: NavBarProps) => {
   const router = useRouter();
   const { colors } = useMavoraTheme();
-  const { user } = useAuth();
+  const { user, role, canAccessSeller } = useAuth();
+  const showSellerCta = !(user && (role === "admin" || role === "seller" || canAccessSeller));
   const { messages: unreadMessages, notifications: unreadNotifications, clearMessages, clearNotifications } =
     useUnreadBadges();
   const [marketScale] = useState(() => new Animated.Value(1));
@@ -240,16 +241,18 @@ export const NavBar = ({
           </View>
 
           <View style={styles.desktopActions}>
-            <Pressable
-              accessibilityRole="button"
-              onPress={openBecomeSeller}
-              style={({ pressed }) => [
-                styles.sellerButton,
-                pressed && { opacity: 0.85 },
-              ]}>
-              <Ionicons name="briefcase-outline" size={15} color={MavoraColors.secondary} />
-              <Text style={styles.sellerButtonText}>Sell on MAVORA</Text>
-            </Pressable>
+            {showSellerCta ? (
+              <Pressable
+                accessibilityRole="button"
+                onPress={openBecomeSeller}
+                style={({ pressed }) => [
+                  styles.sellerButton,
+                  pressed && { opacity: 0.85 },
+                ]}>
+                <Ionicons name="briefcase-outline" size={15} color={MavoraColors.secondary} />
+                <Text style={styles.sellerButtonText}>Sell on MAVORA</Text>
+              </Pressable>
+            ) : null}
 
             <Pressable
               accessibilityRole="button"

@@ -13,6 +13,7 @@ import {
 } from "react-native";
 
 import { MavoraColors } from "@/constants/theme";
+import { useAuth } from "@/features/auth/presentation/providers/auth-provider";
 import {
   MarketingFooter,
   MarketingHeader,
@@ -74,6 +75,8 @@ const sellerPoints = [
 
 export default function LandingScreen() {
   const router = useRouter();
+  const { user, role, canAccessSeller } = useAuth();
+  const showSellerCta = !(user && (role === "admin" || role === "seller" || canAccessSeller));
   const { width } = useWindowDimensions();
   const isDesktop = width >= 1024;
   const isTablet = width >= 760 && width < 1024;
@@ -337,13 +340,15 @@ export default function LandingScreen() {
               ))}
             </View>
 
-            <Pressable
-              accessibilityRole="button"
-              onPress={() => router.push("/apply-seller")}
-              style={({ pressed }) => [styles.sellerCta, pressed && styles.pressed]}>
-              <Text style={styles.sellerCtaText}>Apply as a seller</Text>
-              <Ionicons name="arrow-forward" size={16} color={MavoraColors.secondary} />
-            </Pressable>
+            {showSellerCta ? (
+              <Pressable
+                accessibilityRole="button"
+                onPress={() => router.push("/apply-seller")}
+                style={({ pressed }) => [styles.sellerCta, pressed && styles.pressed]}>
+                <Text style={styles.sellerCtaText}>Apply as a seller</Text>
+                <Ionicons name="arrow-forward" size={16} color={MavoraColors.secondary} />
+              </Pressable>
+            ) : null}
           </View>
 
           <View style={[styles.sellerPlanCard, !twoColumns && styles.stackFull]}>

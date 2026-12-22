@@ -12,15 +12,26 @@ import {
 
 import { MavoraColors } from "@/constants/theme";
 import {
+  AdminPeriodTabs,
+  AdminSearchField,
+} from "@/features/admin/presentation/components/admin-list-controls";
+import {
   fetchAdminBusinesses,
   fetchAdminUsers,
+  matchesAdminPeriod,
   type AdminBusiness,
+  type AdminPeriod,
   type AdminUser,
 } from "@/features/admin/presentation/controllers/admin.controller";
+
+type SellerRoleFilter = "all" | "seller" | "admin";
 
 export default function AdminSellersScreen() {
   const [users, setUsers] = useState<AdminUser[]>([]);
   const [businesses, setBusinesses] = useState<AdminBusiness[]>([]);
+  const [period, setPeriod] = useState<AdminPeriod>("all");
+  const [search, setSearch] = useState("");
+  const [roleFilter, setRoleFilter] = useState<SellerRoleFilter>("all");
   const [isLoading, setIsLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
 
@@ -64,6 +75,35 @@ export default function AdminSellersScreen() {
     return counts;
   }, [businesses]);
 
+  const base = useMemo(() => {
+    const term = search.trim().toLowerCase();
+    return sellers.filter((seller) => {
+      if (!matchesAdminPeriod(seller.createdAt, period)) return false;
+      if (!term) return true;
+      return [seller.fullName, seller.email ?? "", seller.phone ?? "", seller.role]
+        .join(" ")
+        .toLowerCase()
+        .includes(term);
+    });
+  }, [period, search, sellers]);
+
+  const counts = useMemo(
+    () => ({
+      all: base.length,
+      seller: base.filter((seller) => seller.role === "seller").length,
+      admin: base.filter((seller) => seller.role === "admin").length,
+    }),
+    [base],
+  );
+
+  const visible = useMemo(
+    () =>
+      roleFilter === "all"
+        ? base
+        : base.filter((seller) => seller.role === roleFilter),
+    [base, roleFilter],
+  );
+
   return (
     <ScrollView
       contentContainerStyle={styles.page}
@@ -79,6 +119,37 @@ export default function AdminSellersScreen() {
       <Text style={styles.intro}>
         Accounts with a seller or admin role, and how many stores each one owns.
       </Text>
+
+      <AdminSearchField
+        value={search}
+        onChangeText={setSearch}
+        placeholder="Search seller name, email, phone, or role"
+      />
+      <AdminPeriodTabs value={period} onChange={setPeriod} />
+
+      <View style={styles.chipRow}>
+        {(
+          [
+            { key: "all", label: "All" },
+            { key: "seller", label: "Sellers" },
+            { key: "admin", label: "Admins" },
+          ] as const
+        ).map((item) => {
+          const active = roleFilter === item.key;
+          return (
+            <Pressable
+              key={item.key}
+              accessibilityRole="button"
+              accessibilityState={{ selected: active }}
+              onPress={() => setRoleFilter(item.key)}
+              style={[styles.chip, active && styles.chipActive]}>
+              <Text style={[styles.chipText, active && styles.chipTextActive]}>
+                {item.label} ({counts[item.key]})
+              </Text>
+            </Pressable>
+          );
+        })}
+      </View>
 
       {error ? (
         <View style={styles.errorCard}>
@@ -101,9 +172,15 @@ export default function AdminSellersScreen() {
             Approved applications appear here as seller accounts.
           </Text>
         </View>
+      ) : visible.length === 0 ? (
+        <View style={styles.emptyState}>
+          <Ionicons name="briefcase-outline" size={32} color={MavoraColors.admin} />
+          <Text style={styles.emptyTitle}>No matching sellers</Text>
+          <Text style={styles.secondaryText}>Try another search, period, or role filter.</Text>
+        </View>
       ) : (
         <View style={styles.list}>
-          {sellers.map((seller) => {
+          {visible.map((seller) => {
             const stores = storeCount.get(seller.fullName.toLowerCase()) ?? 0;
             return (
               <View key={seller.id} style={styles.card}>
@@ -149,6 +226,19 @@ const styles = StyleSheet.create({
     fontSize: 13,
     lineHeight: 19,
   },
+  chipRow: { flexDirection: "row", flexWrap: "wrap", gap: 8, marginBottom: 12 },
+  chip: {
+    minHeight: 34,
+    justifyContent: "center",
+    paddingHorizontal: 12,
+    borderRadius: 10,
+    borderWidth: 1,
+    borderColor: "#E7E1DA",
+    backgroundColor: "#FFFFFF",
+  },
+  chipActive: { backgroundColor: "#E8EBF5", borderColor: "#B9C1DE" },
+  chipText: { color: MavoraColors.textSecondary, fontSize: 11, fontWeight: "600" },
+  chipTextActive: { color: MavoraColors.admin, fontWeight: "800" },
   list: { gap: 9 },
   card: {
     flexDirection: "row",

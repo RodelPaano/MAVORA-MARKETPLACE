@@ -13,6 +13,7 @@ import {
 } from "react-native";
 
 import { MavoraColors } from "@/constants/theme";
+import { OrderDoneCheck } from "@/features/shared/presentation/components/order-done-check";
 import { CHART_COLORS } from "@/features/shared/presentation/components/charts/donut-chart";
 import { DonutChart } from "@/features/shared/presentation/components/charts/donut-chart";
 import { LineTrendChart } from "@/features/shared/presentation/components/charts/line-trend-chart";
@@ -99,6 +100,20 @@ const dashboardActions: DashboardAction[] = [
     route: "/seller-orders",
     tone: "green",
     feature: "order_management",
+  },
+  {
+    title: "Reviews",
+    description: "Ratings and feedback",
+    icon: "star-outline",
+    route: "/seller-reviews",
+    tone: "orange",
+  },
+  {
+    title: "Profit per product",
+    description: "Cost, expenses, and margin",
+    icon: "trending-up-outline",
+    route: "/seller-profitability",
+    tone: "green",
   },
   {
     title: "Inventory",
@@ -1096,7 +1111,10 @@ export default function SellerDashboardScreen() {
               </View>
               <View style={styles.orderValue}>
                 <Text style={styles.orderTotal}>{formatPrice(order.total)}</Text>
-                <Text style={styles.orderStatus}>{formatStatus(order.status)}</Text>
+                <View style={styles.orderStatusRow}>
+                  <OrderDoneCheck status={order.status} size={12} />
+                  <Text style={styles.orderStatus}>{formatStatus(order.status)}</Text>
+                </View>
               </View>
             </Pressable>
           ))}
@@ -1712,6 +1730,7 @@ const styles = StyleSheet.create({
     fontSize: 12,
     fontWeight: "800",
   },
+  orderStatusRow: { flexDirection: "row", alignItems: "center", gap: 4 },
   orderStatus: {
     color: MavoraColors.secondary,
     fontSize: 10,

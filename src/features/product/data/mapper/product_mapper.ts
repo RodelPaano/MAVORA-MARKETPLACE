@@ -179,6 +179,8 @@ export function mapProductRecordToModel(record: ProductRecordDto): ProductModel 
     image_url: images[0] ?? null,
     media: productMedia(record),
     businesses: mapBusiness(record.businesses),
+    is_age_restricted: record.is_age_restricted ?? false,
+    minimum_age: record.minimum_age ?? 18,
   };
 }
 
@@ -277,6 +279,8 @@ export function mapProductModelToEntity(model: ProductModel): ProductEntity {
     businesses: model.businesses
       ? mapBusinessModelToEntity(model.businesses)
       : null,
+    is_age_restricted: model.is_age_restricted,
+    minimum_age: model.minimum_age,
   };
 }
 

@@ -28,6 +28,7 @@ export const AppTables = {
   orderItems: 'order_items',
   orderStatusHistory: 'order_status_history',
   expenses: 'expenses',
+  productCostItems: 'product_cost_items',
   auditLogs: 'audit_logs',
   systemSettings: 'system_settings',
   subscriptionPayments: 'subscription_payments',
@@ -118,7 +119,13 @@ export const AppRpc = {
   adminListUsers: 'admin_list_users',
   adminSetUserSuspended: 'admin_set_user_suspended',
   adminDeleteUser: 'admin_delete_user',
+  adminGetOrderDetails: 'admin_get_order_details',
+  adminListStaff: 'admin_list_staff',
+  adminSetStaffSuspended: 'admin_set_staff_suspended',
+  adminSetStaffBlocked: 'admin_set_staff_blocked',
+  adminDeleteStaff: 'admin_delete_staff',
   marketplaceRanking: 'get_marketplace_ranking',
+  getSellerCustomerProfiles: 'get_seller_customer_profiles',
 } as const;
 
 export type AppTable = (typeof AppTables)[keyof typeof AppTables];

@@ -7,8 +7,10 @@ export type SellerOrderSummaryModel = {
   fulfillment_type: string;
   total: number | string;
   created_at: string;
+  customer_id: string;
   businesses: { business_name: string; owner_id: string } | null;
   branches: { branch_name: string } | null;
+  profiles: { full_name: string; phone_number: string | null } | null;
 };
 
 export type SellerOrderModel = SellerOrderSummaryModel & {

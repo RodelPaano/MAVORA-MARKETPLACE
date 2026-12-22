@@ -1,4 +1,5 @@
 import { Ionicons } from "@expo/vector-icons";
+import { useRouter } from "expo-router";
 import { useCallback, useEffect, useState } from "react";
 import {
   ActivityIndicator,
@@ -21,6 +22,8 @@ import {
   fetchSellerInventory,
   summarizeExpenseCategories,
   summarizeInventoryValuation,
+  fetchSellerProducts,
+  type SellerProduct,
   type SellerExpense,
 } from "@/features/seller/presentation/controllers/seller.controller";
 import {
@@ -37,10 +40,13 @@ const labelFor = (category: string) =>
   category.replace(/_/g, " ").replace(/^\w/, (letter) => letter.toUpperCase());
 
 export default function SellerExpensesScreen() {
+  const router = useRouter();
   const { user } = useAuth();
   const [businesses, setBusinesses] = useState<SellerBusiness[]>([]);
   const [businessId, setBusinessId] = useState<string | null>(null);
   const [expenses, setExpenses] = useState<SellerExpense[]>([]);
+  const [products, setProducts] = useState<SellerProduct[]>([]);
+  const [productId, setProductId] = useState<string | null>(null);
   const [stockCost, setStockCost] = useState(0);
   const [isLoading, setIsLoading] = useState(Boolean(user?.id));
   const [isSaving, setIsSaving] = useState(false);
@@ -85,12 +91,14 @@ export default function SellerExpensesScreen() {
     setIsLoading(true);
     setError(null);
     try {
-      const [nextExpenses, inventory] = await Promise.all([
+      const [nextExpenses, inventory, nextProducts] = await Promise.all([
         fetchSellerExpenses(businessId),
         fetchSellerInventory(userId).catch(() => []),
+        fetchSellerProducts(businessId).catch(() => []),
       ]);
       setExpenses(nextExpenses);
       setStockCost(summarizeInventoryValuation(inventory).totalCost);
+      setProducts(nextProducts);
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : "Unable to load expenses.");
     } finally {
@@ -124,10 +132,12 @@ export default function SellerExpensesScreen() {
         amount: Number(amount),
         description,
         expenseDate,
+        productId,
       });
       setAmount("");
       setDescription("");
       setExpenseDate(today());
+      setProductId(null);
       setIsFormOpen(false);
       await load();
     } catch (cause) {
@@ -169,7 +179,10 @@ export default function SellerExpensesScreen() {
           {businesses.map((business) => (
             <Pressable
               key={business.id}
-              onPress={() => setBusinessId(business.id)}
+              onPress={() => {
+                setBusinessId(business.id);
+                setProductId(null);
+              }}
               style={[styles.chip, businessId === business.id && styles.chipActive]}>
               <Text
                 style={[styles.chipText, businessId === business.id && styles.chipTextActive]}>
@@ -179,6 +192,14 @@ export default function SellerExpensesScreen() {
           ))}
         </View>
       ) : null}
+
+      <Pressable
+        onPress={() => router.push("/seller-profitability")}
+        style={styles.profitLink}>
+        <Ionicons name="trending-up-outline" size={16} color={MavoraColors.secondary} />
+        <Text style={styles.profitLinkText}>See profit and cost per product</Text>
+        <Ionicons name="chevron-forward" size={15} color={MavoraColors.secondary} />
+      </Pressable>
 
       {error ? (
         <View style={styles.errorCard}>
@@ -252,6 +273,32 @@ export default function SellerExpensesScreen() {
                 keyboardType="decimal-pad"
                 style={styles.input}
               />
+              <Text style={styles.fieldLabel}>Link to a product (optional)</Text>
+              <ScrollView
+                horizontal
+                showsHorizontalScrollIndicator={false}
+                contentContainerStyle={styles.productChipRow}>
+                <Pressable
+                  onPress={() => setProductId(null)}
+                  style={[styles.chip, productId === null && styles.chipActive]}>
+                  <Text
+                    style={[styles.chipText, productId === null && styles.chipTextActive]}>
+                    Business-wide cost
+                  </Text>
+                </Pressable>
+                {products.map((product) => (
+                  <Pressable
+                    key={product.id}
+                    onPress={() => setProductId(product.id)}
+                    style={[styles.chip, productId === product.id && styles.chipActive]}>
+                    <Text
+                      numberOfLines={1}
+                      style={[styles.chipText, productId === product.id && styles.chipTextActive]}>
+                      {product.name}
+                    </Text>
+                  </Pressable>
+                ))}
+              </ScrollView>
               <Text style={styles.fieldLabel}>Date (YYYY-MM-DD)</Text>
               <TextInput
                 value={expenseDate}
@@ -310,6 +357,7 @@ export default function SellerExpensesScreen() {
                     <Text style={styles.cardTitle}>{labelFor(expense.category)}</Text>
                     <Text style={styles.secondaryText}>
                       {expense.expenseDate}
+                      {expense.productName ? ` · ${expense.productName}` : ""}
                       {expense.description ? ` · ${expense.description}` : ""}
                     </Text>
                   </View>
@@ -346,6 +394,20 @@ const styles = StyleSheet.create({
     lineHeight: 19,
   },
   chipRow: { flexDirection: "row", flexWrap: "wrap", gap: 8, marginBottom: 10 },
+  productChipRow: { gap: 8, paddingVertical: 2 },
+  profitLink: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 7,
+    marginBottom: 12,
+    paddingHorizontal: 12,
+    paddingVertical: 11,
+    borderRadius: 12,
+    borderWidth: 1,
+    borderColor: MavoraColors.divider,
+    backgroundColor: "#FFFFFF",
+  },
+  profitLinkText: { flex: 1, color: MavoraColors.secondary, fontSize: 12, fontWeight: "700" },
   chip: {
     minHeight: 34,
     justifyContent: "center",

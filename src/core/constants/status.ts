@@ -30,6 +30,21 @@ export function orderStatusLabel(value: string): string {
   return orderStatusLabels[value] ?? value;
 }
 
+export const OrderDoneStatuses = [
+  OrderStatus.delivered,
+  OrderStatus.pickedUp,
+  OrderStatus.completed,
+] as const;
+
+/** True when the order is finished (delivered, picked up, or completed). */
+export function isOrderStatusDone(value: string): boolean {
+  return (
+    value === OrderStatus.delivered ||
+    value === OrderStatus.pickedUp ||
+    value === OrderStatus.completed
+  );
+}
+
 export const OrderPaymentStatus = {
   unpaid: "unpaid",
   pendingVerification: "pending_verification",

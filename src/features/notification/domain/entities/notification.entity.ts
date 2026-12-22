@@ -18,6 +18,8 @@ export const NOTIFICATION_TYPES = [
   "payment_rejected",
   "application_approved",
   "application_rejected",
+  "application_submitted",
+  "payment_submitted",
   "business_approved",
   "business_rejected",
   "system",

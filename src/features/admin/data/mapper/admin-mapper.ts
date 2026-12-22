@@ -3,6 +3,9 @@ import type {
   AdminBusiness,
   AdminCategory,
   AdminOrder,
+  AdminOrderDetails,
+  AdminReview,
+  AdminStaff,
   AdminSubscriptionPayment,
   AdminUser,
   PlatformSummary,
@@ -11,7 +14,10 @@ import type {
   AdminApplicationEntity,
   AdminBusinessEntity,
   AdminCategoryEntity,
+  AdminOrderDetailsEntity,
   AdminOrderEntity,
+  AdminReviewEntity,
+  AdminStaffEntity,
   AdminSubscriptionPaymentEntity,
   AdminUserEntity,
   PlatformSummaryEntity,
@@ -49,6 +55,26 @@ export function mapAdminOrderEntityToModel(entity: AdminOrderEntity): AdminOrder
   return { ...entity };
 }
 
+export function mapAdminOrderDetailsModelToEntity(
+  model: AdminOrderDetails,
+): AdminOrderDetailsEntity {
+  return { ...model };
+}
+
+export function mapAdminOrderDetailsEntityToModel(
+  entity: AdminOrderDetailsEntity,
+): AdminOrderDetails {
+  return { ...entity };
+}
+
+export function mapAdminStaffModelToEntity(model: AdminStaff): AdminStaffEntity {
+  return { ...model };
+}
+
+export function mapAdminStaffEntityToModel(entity: AdminStaffEntity): AdminStaff {
+  return { ...entity };
+}
+
 export function mapAdminApplicationModelToEntity(
   model: AdminApplication,
 ): AdminApplicationEntity {
@@ -78,6 +104,14 @@ export function mapAdminCategoryModelToEntity(
 export function mapAdminCategoryEntityToModel(
   entity: AdminCategoryEntity,
 ): AdminCategory {
+  return { ...entity };
+}
+
+export function mapAdminReviewModelToEntity(model: AdminReview): AdminReviewEntity {
+  return { ...model };
+}
+
+export function mapAdminReviewEntityToModel(entity: AdminReviewEntity): AdminReview {
   return { ...entity };
 }
 

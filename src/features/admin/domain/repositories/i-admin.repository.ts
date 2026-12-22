@@ -2,7 +2,10 @@ import type {
   AdminApplicationEntity,
   AdminBusinessEntity,
   AdminCategoryEntity,
+  AdminOrderDetailsEntity,
   AdminOrderEntity,
+  AdminReviewEntity,
+  AdminStaffEntity,
   AdminSubscriptionPaymentEntity,
   AdminUserEntity,
   PlatformSummaryEntity,
@@ -12,6 +15,7 @@ import type {
   ReviewBusinessInput,
   ReviewSellerApplicationInput,
   ReviewSubscriptionPaymentInput,
+  UpdateAdminReviewInput,
 } from "../inputs/admin.inputs";
 
 export interface IAdminRepository {
@@ -21,6 +25,11 @@ export interface IAdminRepository {
   fetchBusinesses(): Promise<AdminBusinessEntity[]>;
   reviewBusiness(input: ReviewBusinessInput): Promise<void>;
   fetchOrders(): Promise<AdminOrderEntity[]>;
+  fetchOrderDetails(orderId: string): Promise<AdminOrderDetailsEntity | null>;
+  fetchStaff(): Promise<AdminStaffEntity[]>;
+  setStaffSuspended(memberId: string, suspended: boolean): Promise<void>;
+  setStaffBlocked(memberId: string, blocked: boolean): Promise<void>;
+  deleteStaff(memberId: string): Promise<void>;
   fetchApplications(): Promise<AdminApplicationEntity[]>;
   reviewApplication(input: ReviewSellerApplicationInput): Promise<void>;
   fetchUsers(): Promise<AdminUserEntity[]>;
@@ -32,4 +41,6 @@ export interface IAdminRepository {
   fetchSubscriptionPayments(): Promise<AdminSubscriptionPaymentEntity[]>;
   getSubscriptionReceiptUrl(storagePath: string): Promise<string>;
   reviewSubscriptionPayment(input: ReviewSubscriptionPaymentInput): Promise<void>;
+  fetchReviews(): Promise<AdminReviewEntity[]>;
+  updateReview(input: UpdateAdminReviewInput): Promise<void>;
 }

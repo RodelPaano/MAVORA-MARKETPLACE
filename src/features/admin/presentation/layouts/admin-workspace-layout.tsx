@@ -15,6 +15,7 @@ import {
 import { MavoraColors } from "@/constants/theme";
 import { useAuth } from "@/features/auth/presentation/providers/auth-provider";
 import { ThemeModePicker } from "@/features/shared/presentation/components/theme-mode-picker";
+import { useUnreadBadges } from "@/features/shared/presentation/unread-badges";
 import { useMavoraTheme } from "@/features/shared/presentation/theme/theme-provider";
 import {
   fetchAdminApplications,
@@ -34,6 +35,7 @@ const NAV_SECTIONS: { title: string; items: NavItem[] }[] = [
       { label: "Overview", href: "/admin-dashboard", icon: "grid-outline" },
       { label: "Orders", href: "/admin-orders", icon: "receipt-outline" },
       { label: "Subscriptions", href: "/subscriptions", icon: "card-outline" },
+      { label: "Notifications", href: "/admin-notifications", icon: "notifications-outline" },
     ],
   },
   {
@@ -41,7 +43,10 @@ const NAV_SECTIONS: { title: string; items: NavItem[] }[] = [
     items: [
       { label: "Businesses", href: "/businesses", icon: "storefront-outline" },
       { label: "Applications", href: "/applications", icon: "document-text-outline" },
+      { label: "Sellers", href: "/sellers", icon: "people-circle-outline" },
       { label: "Categories", href: "/categories", icon: "pricetags-outline" },
+      { label: "Reviews", href: "/admin-reviews", icon: "star-outline" },
+      { label: "Staff", href: "/staff", icon: "briefcase-outline" },
       { label: "Users", href: "/users", icon: "people-outline" },
     ],
   },
@@ -62,6 +67,7 @@ export function AdminWorkspaceLayout({ children }: PropsWithChildren) {
   const [pendingApplications, setPendingApplications] = useState(0);
   const [pendingPayments, setPendingPayments] = useState(0);
   const { user, signOut } = useAuth();
+  const { notifications: unreadNotifications } = useUnreadBadges();
   const userId = user?.id;
 
   const handleSignOut = async () => {
@@ -105,6 +111,20 @@ export function AdminWorkspaceLayout({ children }: PropsWithChildren) {
           <Text style={[styles.brandCaption, { color: colors.textSecondary }]}>ADMIN CONSOLE</Text>
         </View>
       </View>
+
+      {user ? (
+        <View style={[styles.accountCard, { backgroundColor: colors.surfaceAlt }]}>
+          <View style={[styles.accountAvatar, { backgroundColor: colors.admin }]}>
+            <Ionicons name="person" size={15} color="#FFFFFF" />
+          </View>
+          <View style={styles.accountCopy}>
+            <Text style={[styles.accountRole, { color: colors.textPrimary }]}>Administrator</Text>
+            <Text style={[styles.accountEmail, { color: colors.textSecondary }]} numberOfLines={1}>
+              {user.email ?? "Signed in"}
+            </Text>
+          </View>
+        </View>
+      ) : null}
 
       <ScrollView
         style={styles.navScroll}
@@ -150,6 +170,13 @@ export function AdminWorkspaceLayout({ children }: PropsWithChildren) {
                   <View style={styles.navBadge}>
                     <Text style={styles.navBadgeText}>
                       {pendingPayments > 9 ? "9+" : pendingPayments}
+                    </Text>
+                  </View>
+                ) : null}
+                {item.label === "Notifications" && unreadNotifications > 0 ? (
+                  <View style={styles.navBadge}>
+                    <Text style={styles.navBadgeText}>
+                      {unreadNotifications > 9 ? "9+" : unreadNotifications}
                     </Text>
                   </View>
                 ) : null}
@@ -230,7 +257,16 @@ export function AdminWorkspaceLayout({ children }: PropsWithChildren) {
               onPress={() => setIsMenuOpen(false)}
               style={StyleSheet.absoluteFill}
             />
-            <View style={[styles.mobileDrawer, { backgroundColor: colors.surface }]}>{navigation}</View>
+            <View style={[styles.mobileDrawer, { backgroundColor: colors.surface }]}>
+              {navigation}
+              <Pressable
+                accessibilityRole="button"
+                accessibilityLabel="Close navigation menu"
+                onPress={() => setIsMenuOpen(false)}
+                style={[styles.drawerClose, { backgroundColor: colors.surfaceAlt }]}>
+                <Ionicons name="close" size={18} color={colors.textPrimary} />
+              </Pressable>
+            </View>
           </View>
         </Modal>
       ) : null}
@@ -249,11 +285,16 @@ const styles = StyleSheet.create({
   main: { flex: 1, minWidth: 0 },
   routeContent: { flex: 1, minHeight: 0 },
   navigation: { flex: 1, paddingHorizontal: 14, paddingTop: Platform.OS === "web" ? 20 : 14, paddingBottom: 14, backgroundColor: "#FFFFFF" },
-  brandBlock: { flexDirection: "row", alignItems: "center", gap: 10, paddingHorizontal: 6, paddingBottom: 18 },
+  brandBlock: { flexDirection: "row", alignItems: "center", gap: 10, paddingHorizontal: 6, paddingBottom: 14 },
   brandMark: { width: 38, height: 38, alignItems: "center", justifyContent: "center", borderRadius: 12 },
   brandCopy: { gap: 2 },
   brandName: { color: MavoraColors.textPrimary, fontSize: 16, fontWeight: "900", letterSpacing: -0.2 },
   brandCaption: { color: MavoraColors.textSecondary, fontSize: 8, fontWeight: "800", letterSpacing: 1.1 },
+  accountCard: { flexDirection: "row", alignItems: "center", gap: 9, marginBottom: 10, padding: 9, borderRadius: 12 },
+  accountAvatar: { width: 30, height: 30, alignItems: "center", justifyContent: "center", borderRadius: 9 },
+  accountCopy: { flex: 1, minWidth: 0, gap: 1 },
+  accountRole: { fontSize: 11, fontWeight: "800" },
+  accountEmail: { fontSize: 9, fontWeight: "600" },
   navScroll: { flex: 1, marginTop: 8 },
   navScrollContent: { paddingBottom: 12 },
   navSection: { marginBottom: 12 },
@@ -277,5 +318,6 @@ const styles = StyleSheet.create({
   mobileBrandCaption: { color: MavoraColors.textSecondary, fontSize: 7, fontWeight: "800", letterSpacing: 1.05 },
   mobileDot: { width: 9, height: 9, borderRadius: 5 },
   modalRoot: { flex: 1, flexDirection: "row", backgroundColor: "rgba(25, 23, 21, 0.42)" },
-  mobileDrawer: { width: 270, maxWidth: "86%", height: "100%", backgroundColor: "#FFFFFF" },
+  mobileDrawer: { width: 278, maxWidth: "86%", height: "100%", backgroundColor: "#FFFFFF" },
+  drawerClose: { position: "absolute", top: 14, right: 12, width: 32, height: 32, alignItems: "center", justifyContent: "center", borderRadius: 10 },
 });

@@ -19,6 +19,9 @@ export function mapSellerOrderSummaryModelToEntity(
     fulfillmentType: model.fulfillment_type,
     total: model.total,
     createdAt: model.created_at,
+    customerId: model.customer_id,
+    customerName: model.profiles?.full_name ?? null,
+    customerPhone: model.profiles?.phone_number ?? null,
     businessName: model.businesses?.business_name ?? null,
     branchName: model.branches?.branch_name ?? null,
   };
@@ -58,10 +61,14 @@ export function mapSellerOrderSummaryEntityToModel(
     fulfillment_type: entity.fulfillmentType,
     total: entity.total,
     created_at: entity.createdAt,
+    customer_id: entity.customerId,
     businesses: entity.businessName
       ? { business_name: entity.businessName, owner_id: ownerId ?? "" }
       : null,
     branches: entity.branchName ? { branch_name: entity.branchName } : null,
+    profiles: entity.customerName
+      ? { full_name: entity.customerName, phone_number: entity.customerPhone }
+      : null,
   };
 }
 

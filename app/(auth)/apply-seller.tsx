@@ -30,8 +30,8 @@ const statusColor = (status: SellerApplication["status"]) => {
 export default function ApplySellerScreen() {
   const router = useRouter();
   const { user, session, role, canAccessSeller } = useAuth();
-  const isAlreadySeller =
-    role === "seller" || role === "admin" || canAccessSeller;
+  const isAdmin = role === "admin";
+  const isAlreadySeller = !isAdmin && (role === "seller" || canAccessSeller);
   const submitInFlightRef = useRef(false);
   const [applications, setApplications] = useState<SellerApplication[]>([]);
   const [isLoading, setIsLoading] = useState(Boolean(user?.id));
@@ -42,8 +42,13 @@ export default function ApplySellerScreen() {
   const [description, setDescription] = useState("");
   const [contactNumber, setContactNumber] = useState("");
 
+  useEffect(() => {
+    if (isAdmin) router.replace("/admin-dashboard");
+    else if (isAlreadySeller) router.replace("/seller-dashboard");
+  }, [isAdmin, isAlreadySeller, router]);
+
   const load = useCallback(async () => {
-    if (!session) {
+    if (!session || isAdmin || isAlreadySeller) {
       setApplications([]);
       setIsLoading(false);
       return;
@@ -57,7 +62,7 @@ export default function ApplySellerScreen() {
     } finally {
       setIsLoading(false);
     }
-  }, [session]);
+  }, [session, isAdmin, isAlreadySeller]);
 
   useEffect(() => {
     let active = true;
@@ -142,6 +147,15 @@ export default function ApplySellerScreen() {
       setIsSubmitting(false);
     }
   };
+
+  if (isAdmin || isAlreadySeller) {
+    return (
+      <View style={styles.redirecting}>
+        <ActivityIndicator size="large" color={MavoraColors.primary} />
+        <Text style={styles.secondaryText}>Opening your workspace…</Text>
+      </View>
+    );
+  }
 
   return (
     <ScrollView
@@ -376,4 +390,12 @@ const styles = StyleSheet.create({
   errorText: { flex: 1, color: MavoraColors.danger, fontSize: 12 },
   retryText: { color: MavoraColors.primaryDark, fontSize: 12, fontWeight: "700" },
   loading: { marginTop: 16, alignItems: "center" },
+  redirecting: {
+    flex: 1,
+    alignItems: "center",
+    justifyContent: "center",
+    gap: 10,
+    padding: 24,
+    backgroundColor: "#FAF8F5",
+  },
 });

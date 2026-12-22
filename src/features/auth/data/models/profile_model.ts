@@ -8,6 +8,8 @@ export interface ProfileModel {
   phoneNumber?: string;
   avatarUrl?: string;
   isSuspended: boolean;
+  ageVerified: boolean;
+  ageVerifiedAt?: Date;
   createdAt: Date;
   updatedAt: Date;
 }

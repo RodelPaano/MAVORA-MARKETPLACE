@@ -32,6 +32,7 @@ export interface ISellerInsightsDataSource {
     amount: number;
     description: string | null;
     expenseDate: string;
+    productId?: string | null;
   }): Promise<void>;
   deleteExpense(expenseId: string): Promise<void>;
 }

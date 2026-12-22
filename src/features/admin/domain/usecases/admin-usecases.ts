@@ -4,7 +4,10 @@ import type {
   AdminApplicationEntity,
   AdminBusinessEntity,
   AdminCategoryEntity,
+  AdminOrderDetailsEntity,
   AdminOrderEntity,
+  AdminReviewEntity,
+  AdminStaffEntity,
   AdminSubscriptionPaymentEntity,
   AdminUserEntity,
   PlatformSummaryEntity,
@@ -14,6 +17,7 @@ import type {
   ReviewBusinessInput,
   ReviewSellerApplicationInput,
   ReviewSubscriptionPaymentInput,
+  UpdateAdminReviewInput,
 } from "../inputs/admin.inputs";
 import type { IAdminRepository } from "../repositories/i-admin.repository";
 
@@ -66,6 +70,45 @@ export class FetchAdminOrdersUseCase {
   constructor(private readonly repository: IAdminRepository) {}
   execute(): Promise<AdminOrderEntity[]> {
     return this.repository.fetchOrders();
+  }
+}
+
+export class FetchAdminOrderDetailsUseCase {
+  constructor(private readonly repository: IAdminRepository) {}
+  execute(orderId: string): Promise<AdminOrderDetailsEntity | null> {
+    assertId(orderId, "order");
+    return this.repository.fetchOrderDetails(orderId);
+  }
+}
+
+export class FetchAdminStaffUseCase {
+  constructor(private readonly repository: IAdminRepository) {}
+  execute(): Promise<AdminStaffEntity[]> {
+    return this.repository.fetchStaff();
+  }
+}
+
+export class SetStaffSuspendedUseCase {
+  constructor(private readonly repository: IAdminRepository) {}
+  async execute(memberId: string, suspended: boolean): Promise<void> {
+    assertId(memberId, "staff member");
+    await this.repository.setStaffSuspended(memberId, suspended);
+  }
+}
+
+export class SetStaffBlockedUseCase {
+  constructor(private readonly repository: IAdminRepository) {}
+  async execute(memberId: string, blocked: boolean): Promise<void> {
+    assertId(memberId, "staff member");
+    await this.repository.setStaffBlocked(memberId, blocked);
+  }
+}
+
+export class DeleteStaffUseCase {
+  constructor(private readonly repository: IAdminRepository) {}
+  async execute(memberId: string): Promise<void> {
+    assertId(memberId, "staff member");
+    await this.repository.deleteStaff(memberId);
   }
 }
 
@@ -160,5 +203,28 @@ export class ReviewSubscriptionPaymentUseCase {
       ...input,
       notes: cleanNotes(input.notes),
     });
+  }
+}
+
+export class FetchAdminReviewsUseCase {
+  constructor(private readonly repository: IAdminRepository) {}
+  execute(): Promise<AdminReviewEntity[]> {
+    return this.repository.fetchReviews();
+  }
+}
+
+export class UpdateAdminReviewUseCase {
+  constructor(private readonly repository: IAdminRepository) {}
+  async execute(input: UpdateAdminReviewInput): Promise<void> {
+    assertId(input.reviewId, "review");
+    const rating = Math.floor(Number(input.rating));
+    if (!Number.isFinite(rating) || rating < 1 || rating > 5) {
+      throw ValidationError("Choose a rating from 1 to 5 stars.");
+    }
+    const feedback = input.feedback?.trim() || null;
+    if (feedback && feedback.length > 1000) {
+      throw ValidationError("Keep feedback under 1000 characters.");
+    }
+    await this.repository.updateReview({ reviewId: input.reviewId, rating, feedback });
   }
 }

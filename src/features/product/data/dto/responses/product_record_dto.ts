@@ -78,6 +78,8 @@ export type ProductRecordDto = {
   business_id: string;
   status: string;
   details: Record<string, unknown> | null;
+  is_age_restricted: boolean | null;
+  minimum_age: number | null;
   product_images: ProductImageDto[] | null;
   product_videos: RelatedDto<ProductVideoDto>;
   businesses: RelatedDto<ProductBusinessDto>;

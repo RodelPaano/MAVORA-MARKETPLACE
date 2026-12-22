@@ -45,6 +45,8 @@ export type ProductModel = {
   image_url: string | null;
   media: ProductMediaModel[];
   businesses: ProductBusinessModel | null;
+  is_age_restricted: boolean;
+  minimum_age: number;
 };
 
 export type ProductBranchOfferModel = {

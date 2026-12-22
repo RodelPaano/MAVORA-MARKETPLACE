@@ -16,12 +16,14 @@ import { useAuth } from "@/features/auth/presentation/providers/auth-provider";
 import {
   approveSellerOrder,
   fetchSellerOrder,
+  getSellerCustomerVerificationPhotos,
   getSellerReceiptUrl,
   updateSellerOrderStatus,
   verifySellerPayment,
   type SellerOrder,
 } from "@/features/seller/presentation/controllers/seller.controller";
 import { OrderStatus, orderStatusLabel } from "@/core/constants/status";
+import { OrderDoneCheck } from "@/features/shared/presentation/components/order-done-check";
 
 const formatPrice = (value: number | string) =>
   Number(value).toLocaleString("en-PH", {
@@ -55,6 +57,8 @@ export function SellerOrderDetailsScreen() {
   const userId = user?.id;
   const [order, setOrder] = useState<SellerOrder | null>(null);
   const [receiptUrl, setReceiptUrl] = useState<string | null>(null);
+  const [idPhotoUrl, setIdPhotoUrl] = useState<string | null>(null);
+  const [selfieUrl, setSelfieUrl] = useState<string | null>(null);
   const [isLoading, setIsLoading] = useState(Boolean(userId && orderId));
   const [isApprovingOrder, setIsApprovingOrder] = useState(false);
   const [isUpdatingStatus, setIsUpdatingStatus] = useState(false);
@@ -68,7 +72,20 @@ export function SellerOrderDetailsScreen() {
     const nextReceiptUrl = payment?.receipt_url
       ? await getSellerReceiptUrl(payment.receipt_url)
       : null;
-    return { order: nextOrder, receiptUrl: nextReceiptUrl };
+    // Fetch customer ID photo and live selfie if available
+    let nextIdPhotoUrl: string | null = null;
+    let nextSelfieUrl: string | null = null;
+    if (nextOrder?.customer_id) {
+      const photos = await getSellerCustomerVerificationPhotos(nextOrder.customer_id);
+      nextIdPhotoUrl = photos.idPhotoUrl;
+      nextSelfieUrl = photos.selfieUrl;
+    }
+    return {
+      order: nextOrder,
+      receiptUrl: nextReceiptUrl,
+      idPhotoUrl: nextIdPhotoUrl,
+      selfieUrl: nextSelfieUrl,
+    };
   }, [orderId, userId]);
 
   useEffect(() => {
@@ -79,6 +96,8 @@ export function SellerOrderDetailsScreen() {
         if (!active || !result) return;
         setOrder(result.order);
         setReceiptUrl(result.receiptUrl);
+        setIdPhotoUrl(result.idPhotoUrl);
+        setSelfieUrl(result.selfieUrl);
       })
       .catch((cause) => {
         if (active) {
@@ -104,6 +123,8 @@ export function SellerOrderDetailsScreen() {
       if (result) {
         setOrder(result.order);
         setReceiptUrl(result.receiptUrl);
+        setIdPhotoUrl(result.idPhotoUrl);
+        setSelfieUrl(result.selfieUrl);
       }
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : "Unable to update payment status.");
@@ -122,6 +143,8 @@ export function SellerOrderDetailsScreen() {
       if (result) {
         setOrder(result.order);
         setReceiptUrl(result.receiptUrl);
+        setIdPhotoUrl(result.idPhotoUrl);
+        setSelfieUrl(result.selfieUrl);
       }
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : "Unable to approve this order.");
@@ -142,11 +165,33 @@ export function SellerOrderDetailsScreen() {
       if (result) {
         setOrder(result.order);
         setReceiptUrl(result.receiptUrl);
+        setIdPhotoUrl(result.idPhotoUrl);
+        setSelfieUrl(result.selfieUrl);
       }
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : "Unable to update order status.");
     } finally {
       setIsUpdatingStatus(false);
+    }
+  };
+
+  const cancelOrder = async () => {
+    if (!order) return;
+    setIsApprovingOrder(true);
+    setError(null);
+    try {
+      await updateSellerOrderStatus(order.id, "cancelled", "Order rejected by seller");
+      const result = await loadOrder();
+      if (result) {
+        setOrder(result.order);
+        setReceiptUrl(result.receiptUrl);
+        setIdPhotoUrl(result.idPhotoUrl);
+        setSelfieUrl(result.selfieUrl);
+      }
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : "Unable to cancel this order.");
+    } finally {
+      setIsApprovingOrder(false);
     }
   };
 
@@ -190,14 +235,25 @@ export function SellerOrderDetailsScreen() {
       <View style={styles.sectionCard}>
         <Text style={styles.cardTitle}>{order.businesses?.business_name ?? "Business"}</Text>
         <Text style={styles.secondaryText}>{order.branches?.branch_name ?? "Branch"}</Text>
-        <Text style={styles.orderMeta}>
-          {order.fulfillment_type === "delivery" ? "Delivery" : "Pickup"} ·{" "}
-          {orderStatusLabel(order.status)}
+        <View style={styles.orderMetaRow}>
+          <Text style={styles.orderMeta}>
+            {order.fulfillment_type === "delivery" ? "Delivery" : "Pickup"} ·{" "}
+            {orderStatusLabel(order.status)}
+          </Text>
+          <OrderDoneCheck status={order.status} size={15} />
+        </View>
+        <Text style={styles.secondaryText}>
+          Customer: {order.profiles?.full_name || (order.customer_id ? `Customer (${order.customer_id.substring(0, 8)}...)` : "Unknown")}
         </Text>
+        {order.profiles?.phone_number ? (
+          <Text style={styles.secondaryText}>
+            Phone: {order.profiles.phone_number}
+          </Text>
+        ) : null}
         {order.delivery_address ? (
           <Text style={styles.secondaryText}>Deliver to: {order.delivery_address}</Text>
         ) : null}
-        {nextOrderStatus(order.status, order.fulfillment_type) ? (
+        {order.status !== OrderStatus.pending && nextOrderStatus(order.status, order.fulfillment_type) ? (
           <Pressable
             accessibilityRole="button"
             disabled={isUpdatingStatus || isApprovingOrder}
@@ -214,6 +270,27 @@ export function SellerOrderDetailsScreen() {
               </Text>
             )}
           </Pressable>
+        ) : null}
+        {/* Confirm / Reject Order buttons - only for pending orders */}
+        {order.status === OrderStatus.pending ? (
+          <View style={styles.paymentActions}>
+            <Pressable
+              disabled={isApprovingOrder}
+              onPress={() => void approveOrder()}
+              style={[styles.approveButton, isApprovingOrder && styles.disabledButton]}>
+              {isApprovingOrder ? (
+                <ActivityIndicator color="#FFFFFF" />
+              ) : (
+                <Text style={styles.approveButtonText}>Confirm Order</Text>
+              )}
+            </Pressable>
+            <Pressable
+              disabled={isApprovingOrder}
+              onPress={() => void cancelOrder()}
+              style={[styles.rejectButton, isApprovingOrder && styles.disabledButton]}>
+              <Text style={styles.rejectButtonText}>Reject Order</Text>
+            </Pressable>
+          </View>
         ) : null}
       </View>
 
@@ -282,6 +359,36 @@ export function SellerOrderDetailsScreen() {
           </View>
         ) : null}
       </View>
+
+      {/* Customer documents: compare the ID photo with the live selfie */}
+      {idPhotoUrl || selfieUrl ? (
+        <View style={styles.sectionCard}>
+          <Text style={styles.sectionTitle}>Customer documents</Text>
+          <Text style={styles.secondaryText}>
+            Compare the face on the ID with the live photo before you confirm the order.
+          </Text>
+          {idPhotoUrl ? (
+            <View style={styles.photoBlock}>
+              <Text style={styles.photoLabel}>ID photo</Text>
+              <Image
+                source={{ uri: idPhotoUrl }}
+                resizeMode="contain"
+                style={styles.receiptImage}
+              />
+            </View>
+          ) : null}
+          {selfieUrl ? (
+            <View style={styles.photoBlock}>
+              <Text style={styles.photoLabel}>Live photo (selfie)</Text>
+              <Image
+                source={{ uri: selfieUrl }}
+                resizeMode="contain"
+                style={styles.receiptImage}
+              />
+            </View>
+          ) : null}
+        </View>
+      ) : null}
     </ScrollView>
   );
 }
@@ -297,7 +404,8 @@ const styles = StyleSheet.create({
   cardTitle: { color: MavoraColors.textPrimary, fontSize: 14, fontWeight: "800" },
   sectionTitle: { marginBottom: 8, color: MavoraColors.textPrimary, fontSize: 16, fontWeight: "800" },
   secondaryText: { marginTop: 4, color: MavoraColors.textSecondary, fontSize: 12, lineHeight: 17 },
-  orderMeta: { marginTop: 9, color: MavoraColors.secondary, fontSize: 12, fontWeight: "700", textTransform: "capitalize" },
+  orderMetaRow: { flexDirection: "row", alignItems: "center", gap: 6, marginTop: 9 },
+  orderMeta: { color: MavoraColors.secondary, fontSize: 12, fontWeight: "700", textTransform: "capitalize" },
   orderApprovalButton: { minHeight: 44, marginTop: 14, alignItems: "center", justifyContent: "center", borderRadius: 10, backgroundColor: MavoraColors.secondary },
   itemRow: { flexDirection: "row", justifyContent: "space-between", gap: 10, paddingVertical: 10, borderBottomWidth: 1, borderBottomColor: "#F0ECE8" },
   itemCopy: { flex: 1 },
@@ -306,7 +414,9 @@ const styles = StyleSheet.create({
   totalRow: { flexDirection: "row", justifyContent: "space-between", marginTop: 12 },
   total: { color: MavoraColors.primary, fontSize: 15, fontWeight: "800" },
   paymentStatus: { marginTop: 7, color: MavoraColors.textPrimary, fontSize: 12, fontWeight: "700", textTransform: "capitalize" },
-  receiptImage: { width: "100%", height: 280, marginTop: 12, backgroundColor: "#F7F2ED" },
+  receiptImage: { width: "100%", height: 280, marginTop: 8, backgroundColor: "#F7F2ED" },
+  photoBlock: { marginTop: 12 },
+  photoLabel: { color: MavoraColors.textPrimary, fontSize: 12, fontWeight: "700" },
   paymentActions: { flexDirection: "row", gap: 9, marginTop: 14 },
   rejectButton: { minHeight: 44, flex: 1, alignItems: "center", justifyContent: "center", borderWidth: 1, borderColor: MavoraColors.danger, borderRadius: 10 },
   rejectButtonText: { color: MavoraColors.danger, fontSize: 12, fontWeight: "800" },

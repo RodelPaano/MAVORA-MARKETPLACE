@@ -1,8 +1,11 @@
 import { Ionicons } from "@expo/vector-icons";
+import * as ImagePicker from "expo-image-picker";
+import * as ImageManipulator from "expo-image-manipulator";
 import { useRouter } from "expo-router";
 import { useCallback, useEffect, useState } from "react";
 import {
   ActivityIndicator,
+  Alert,
   Image,
   Pressable,
   ScrollView,
@@ -13,6 +16,7 @@ import {
 } from "react-native";
 
 import { MavoraColors } from "@/constants/theme";
+import { requireSupabase } from "@/core/services/supabase-service";
 import type { ProfileEntity } from "@/features/auth/domain/entities/profile_entity";
 import {
   AuthController,
@@ -48,6 +52,7 @@ export function ProfileDetailsScreen() {
   const [avatarFailed, setAvatarFailed] = useState(false);
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
+  const [isVerifyingAge, setIsVerifyingAge] = useState(false);
 
   const applyProfileResult = useCallback((result: ProfileResult) => {
     if (!result.success || !result.profile) {
@@ -177,6 +182,123 @@ export function ProfileDetailsScreen() {
     setError("");
     setIsLoading(true);
     void loadProfile();
+  };
+
+  const uploadId = async () => {
+    if (!auth.user || isVerifyingAge) return;
+    setIsVerifyingAge(true);
+    setError("");
+    setNotice("");
+    try {
+      const permissionResult = await ImagePicker.requestMediaLibraryPermissionsAsync();
+      if (!permissionResult.granted) {
+        setError("Media library permission required.");
+        return;
+      }
+
+      const result = await ImagePicker.launchImageLibraryAsync({
+        mediaTypes: ["images"],
+        allowsEditing: true,
+        quality: 0.85,
+      });
+
+      if (result.canceled || !result.assets?.[0]) {
+        return;
+      }
+
+      const asset = result.assets[0];
+
+      // Validate ID type - only National ID and Government ID allowed, not School ID
+      const idType = await new Promise<string>((resolve) => {
+        Alert.alert(
+          "Document type",
+          "Choose the type of document you are submitting.\n\nOnly National ID and Government ID are accepted.",
+          [
+            { text: "National ID", onPress: () => resolve("national_id") },
+            { text: "Government ID", onPress: () => resolve("government_id") },
+            { text: "School ID (Not accepted)", onPress: () => resolve("school_id") },
+            { text: "Cancel", onPress: () => resolve(""), style: "cancel" },
+          ],
+        );
+      });
+
+      // Validate: School ID is not allowed
+      if (idType === "school_id" || idType === "") {
+        setError("That document type is not accepted. Use a National ID or Government ID.");
+        return;
+      }
+
+      // Capture a live photo (selfie) so the seller can compare it with the ID photo.
+      const cameraPermission = await ImagePicker.requestCameraPermissionsAsync();
+      if (!cameraPermission.granted) {
+        setError("Camera permission is required to take a live photo.");
+        return;
+      }
+      const selfieResult = await ImagePicker.launchCameraAsync({
+        mediaTypes: ["images"],
+        cameraType: ImagePicker.CameraType.front,
+        allowsEditing: true,
+        quality: 0.85,
+      });
+      if (selfieResult.canceled || !selfieResult.assets?.[0]) {
+        return;
+      }
+      const selfieAsset = selfieResult.assets[0];
+
+      // Compress both images before uploading to save storage space
+      const [compressedId, compressedSelfie] = await Promise.all([
+        ImageManipulator.manipulateAsync(
+          asset.uri,
+          [{ resize: { width: 1024 } }],
+          { compress: 0.7, format: ImageManipulator.SaveFormat.JPEG },
+        ),
+        ImageManipulator.manipulateAsync(
+          selfieAsset.uri,
+          [{ resize: { width: 1024 } }],
+          { compress: 0.7, format: ImageManipulator.SaveFormat.JPEG },
+        ),
+      ]);
+
+      const client = requireSupabase();
+      const stamp = Date.now();
+      const uploads = [
+        { path: `${auth.user.id}/id-${stamp}.jpg`, uri: compressedId.uri, label: "document" },
+        { path: `${auth.user.id}/selfie-${stamp}.jpg`, uri: compressedSelfie.uri, label: "live photo" },
+      ];
+      for (const item of uploads) {
+        const response = await fetch(item.uri);
+        const blob = await response.blob();
+        const { error: uploadError } = await client.storage
+          .from("age-verification-ids")
+          .upload(item.path, blob, {
+            contentType: "image/jpeg",
+            upsert: false,
+          });
+        if (uploadError) {
+          setError(`Unable to upload the ${item.label}: ${uploadError.message}`);
+          return;
+        }
+      }
+
+      // Call server RPC to complete the account review
+      const { error: rpcError } = await client.rpc("verify_age_from_id", {
+        p_user_id: auth.user.id,
+      });
+
+      if (rpcError) {
+        setError(rpcError.message);
+        return;
+      }
+
+      // Refresh the profile so the app knows the review is complete
+      await auth.refreshProfile();
+      setNotice("Your document was submitted. Your account review is complete.");
+      void loadProfile();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Unknown error");
+    } finally {
+      setIsVerifyingAge(false);
+    }
   };
 
   if (auth.isLoading || isLoading) {
@@ -340,7 +462,7 @@ export function ProfileDetailsScreen() {
             )}
           </View>
 
-          <View style={styles.contactDivider} />
+          <View style={styles.contactDivider}></View>
 
           <View style={styles.contactField}>
             <Text style={styles.fieldLabel}>Email address</Text>
@@ -385,7 +507,7 @@ export function ProfileDetailsScreen() {
           icon="checkmark-circle-outline"
           label="Account status"
           value={profile.isSuspended ? "Restricted" : "Active"}
-          last
+          last={true}
         />
       </View>
 
@@ -414,11 +536,64 @@ export function ProfileDetailsScreen() {
             label="Seller workspace"
             description="Manage your shop and products"
             onPress={() => router.replace("/seller-dashboard")}
-            last
+            last={true}
           />
         ) : null}
       </View>
 
+      {/* Account review section */}
+      <View style={styles.section}>
+        <Text style={styles.sectionTitle}>Account review</Text>
+        <InfoRow
+          icon="shield-checkmark-outline"
+          label="Review status"
+          value={profile.ageVerified ? "Approved" : "Not started"}
+          last={true}
+        />
+        <Text style={styles.sectionSubtitle}>
+          {profile.ageVerifiedAt
+            ? "Approved " +
+              profile.ageVerifiedAt.toLocaleDateString(undefined, {
+                month: "short",
+                day: "numeric",
+              })
+            : "Complete this one-time check. Submit a clear photo of your National ID or Government ID, then take a live photo. School ID is not accepted."}
+        </Text>
+        {!profile.ageVerified ? (
+          <Pressable
+            accessibilityRole="button"
+            onPress={() => void uploadId()}
+            style={({ pressed }) => [
+              styles.uploadIdButton,
+              isVerifyingAge && styles.uploadIdButtonDisabled,
+              pressed && !isVerifyingAge && styles.pressed,
+            ]}>
+            {isVerifyingAge ? (
+              <ActivityIndicator size="small" color="#FFFFFF" />
+            ) : (
+              <>
+                <Ionicons name="cloud-upload-outline" size={18} color="#FFFFFF" />
+                <Text style={styles.uploadIdButtonText}>Submit document</Text>
+              </>
+            )}
+          </Pressable>
+        ) : (
+          <View style={styles.verifiedBadge}>
+            <Ionicons name="checkmark-circle" size={18} color={MavoraColors.success} />
+            <Text style={styles.verifiedBadgeText}>Approved</Text>
+          </View>
+        )}
+      </View>
+
+      {auth.canAccessSeller ? (
+        <SettingRow
+          icon="storefront-outline"
+          label="Seller workspace"
+          description="Manage your shop and products"
+                      onPress={() => router.replace("/seller-dashboard")}
+            last={true}
+          />
+        ) : null}
       <SecondaryButton
         label={isSigningOut ? "Signing out..." : "Sign out"}
         disabled={isSigningOut}
@@ -699,4 +874,28 @@ const styles = StyleSheet.create({
   emptyTitle: { color: MavoraColors.textPrimary, fontSize: 22, fontWeight: "800", textAlign: "center" },
   emptyText: { maxWidth: 360, color: MavoraColors.textSecondary, fontSize: 14, lineHeight: 21, textAlign: "center" },
   footer: { color: MavoraColors.textSecondary, fontSize: 11, textAlign: "center", paddingVertical: 4 },
+  uploadIdButton: {
+    minHeight: 46,
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "center",
+    gap: 8,
+    marginTop: 12,
+    borderRadius: 12,
+    backgroundColor: MavoraColors.primary,
+  },
+  uploadIdButtonText: { color: "#FFFFFF", fontSize: 14, fontWeight: "800" },
+  uploadIdButtonDisabled: { opacity: 0.5 },
+  verifiedBadge: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 6,
+    marginTop: 12,
+    paddingVertical: 8,
+    paddingHorizontal: 12,
+    borderRadius: 12,
+    backgroundColor: "#F1F8F4",
+    alignSelf: "flex-start",
+  },
+  verifiedBadgeText: { color: MavoraColors.success, fontSize: 13, fontWeight: "700" },
 });

@@ -3,6 +3,9 @@ import type {
   AdminBusiness,
   AdminCategory,
   AdminOrder,
+  AdminOrderDetails,
+  AdminReview,
+  AdminStaff,
   AdminSubscriptionPayment,
   AdminUser,
   PlatformSummary,
@@ -21,6 +24,11 @@ export interface IAdminDataSource {
     notes: string | null,
   ): Promise<void>;
   fetchOrders(): Promise<AdminOrder[]>;
+  fetchOrderDetails(orderId: string): Promise<AdminOrderDetails | null>;
+  fetchStaff(): Promise<AdminStaff[]>;
+  setStaffSuspended(memberId: string, suspended: boolean): Promise<void>;
+  setStaffBlocked(memberId: string, blocked: boolean): Promise<void>;
+  deleteStaff(memberId: string): Promise<void>;
   fetchApplications(): Promise<AdminApplication[]>;
   reviewApplication(
     applicationId: string,
@@ -39,5 +47,11 @@ export interface IAdminDataSource {
     paymentId: string,
     action: "approve" | "reject",
     notes: string | null,
+  ): Promise<void>;
+  fetchReviews(): Promise<AdminReview[]>;
+  updateReview(
+    reviewId: string,
+    rating: number,
+    feedback: string | null,
   ): Promise<void>;
 }

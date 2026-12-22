@@ -5,6 +5,7 @@ export type CreateSellerExpenseInput = {
   amount: number;
   description: string | null;
   expenseDate: string;
+  productId?: string | null;
 };
 
 export type BusinessReportRangeInput = {

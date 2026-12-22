@@ -103,7 +103,7 @@ export class ProductDataSourceImp implements ProductDataSource {
     try {
       if (!isUuid(productId)) {
         throw ValidationError(
-          "This sample product is not connected to a Supabase record. Load a live product from the marketplace.",
+          "This product link is not valid. Open a product from the marketplace.",
         );
       }
 

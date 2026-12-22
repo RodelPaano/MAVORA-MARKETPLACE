@@ -73,4 +73,6 @@ export type SellerExpenseEntity = {
   amount: number;
   description: string | null;
   expenseDate: string;
+  productId: string | null;
+  productName: string | null;
 };

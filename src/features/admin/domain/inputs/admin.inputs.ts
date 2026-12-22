@@ -16,6 +16,12 @@ export type ReviewSubscriptionPaymentInput = {
   notes: string | null;
 };
 
+export type UpdateAdminReviewInput = {
+  reviewId: string;
+  rating: number;
+  feedback: string | null;
+};
+
 export type PlatformSummaryRangeInput = {
   fromDate: string;
   toDate: string;

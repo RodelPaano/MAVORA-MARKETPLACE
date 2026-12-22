@@ -1,5 +1,5 @@
 import { Ionicons } from "@expo/vector-icons";
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import {
   ActivityIndicator,
   Pressable,
@@ -13,14 +13,25 @@ import {
 
 import { MavoraColors } from "@/constants/theme";
 import {
+  AdminPeriodTabs,
+  AdminSearchField,
+} from "@/features/admin/presentation/components/admin-list-controls";
+import {
   createAdminCategory,
   fetchAdminCategories,
+  matchesAdminPeriod,
   setAdminCategoryActive,
   type AdminCategory,
+  type AdminPeriod,
 } from "@/features/admin/presentation/controllers/admin.controller";
+
+type CategoryFilter = "all" | "active" | "hidden";
 
 export default function AdminCategoriesScreen() {
   const [categories, setCategories] = useState<AdminCategory[]>([]);
+  const [filter, setFilter] = useState<CategoryFilter>("all");
+  const [period, setPeriod] = useState<AdminPeriod>("all");
+  const [search, setSearch] = useState("");
   const [name, setName] = useState("");
   const [isLoading, setIsLoading] = useState(true);
   const [isSaving, setIsSaving] = useState(false);
@@ -61,6 +72,30 @@ export default function AdminCategoriesScreen() {
       setIsSaving(false);
     }
   };
+
+  const base = useMemo(() => {
+    const term = search.trim().toLowerCase();
+    return categories.filter((category) => {
+      if (!matchesAdminPeriod(category.createdAt, period)) return false;
+      if (!term) return true;
+      return `${category.name} ${category.slug}`.toLowerCase().includes(term);
+    });
+  }, [categories, period, search]);
+
+  const counts = useMemo(() => {
+    const active = base.filter((category) => category.isActive).length;
+    return { all: base.length, active, hidden: base.length - active };
+  }, [base]);
+
+  const visible = useMemo(
+    () =>
+      base.filter((category) => {
+        if (filter === "active") return category.isActive;
+        if (filter === "hidden") return !category.isActive;
+        return true;
+      }),
+    [base, filter],
+  );
 
   const toggle = async (category: AdminCategory) => {
     setError(null);
@@ -109,6 +144,37 @@ export default function AdminCategoriesScreen() {
         </Pressable>
       </View>
 
+      <AdminSearchField
+        value={search}
+        onChangeText={setSearch}
+        placeholder="Search category name or slug"
+      />
+      <AdminPeriodTabs value={period} onChange={setPeriod} />
+
+      <View style={styles.chipRow}>
+        {(
+          [
+            { key: "all", label: "All" },
+            { key: "active", label: "Visible" },
+            { key: "hidden", label: "Hidden" },
+          ] as const
+        ).map((item) => {
+          const active = filter === item.key;
+          return (
+            <Pressable
+              key={item.key}
+              accessibilityRole="button"
+              accessibilityState={{ selected: active }}
+              onPress={() => setFilter(item.key)}
+              style={[styles.chip, active && styles.chipActive]}>
+              <Text style={[styles.chipText, active && styles.chipTextActive]}>
+                {item.label} ({counts[item.key]})
+              </Text>
+            </Pressable>
+          );
+        })}
+      </View>
+
       {error ? (
         <View style={styles.errorCard}>
           <Text style={styles.errorText}>{error}</Text>
@@ -127,9 +193,15 @@ export default function AdminCategoriesScreen() {
           <Ionicons name="pricetags-outline" size={32} color={MavoraColors.admin} />
           <Text style={styles.emptyTitle}>No categories yet</Text>
         </View>
+      ) : visible.length === 0 ? (
+        <View style={styles.emptyState}>
+          <Ionicons name="pricetags-outline" size={32} color={MavoraColors.admin} />
+          <Text style={styles.emptyTitle}>No matching categories</Text>
+          <Text style={styles.secondaryText}>Try another search, period, or filter.</Text>
+        </View>
       ) : (
         <View style={styles.list}>
-          {categories.map((category) => (
+          {visible.map((category) => (
             <View key={category.id} style={styles.card}>
               <View style={styles.cardCopy}>
                 <Text style={styles.cardTitle}>{category.name}</Text>
@@ -176,6 +248,19 @@ const styles = StyleSheet.create({
     lineHeight: 19,
   },
   addRow: { flexDirection: "row", gap: 8, marginBottom: 14 },
+  chipRow: { flexDirection: "row", flexWrap: "wrap", gap: 8, marginBottom: 12 },
+  chip: {
+    minHeight: 34,
+    justifyContent: "center",
+    paddingHorizontal: 12,
+    borderRadius: 10,
+    borderWidth: 1,
+    borderColor: "#E7E1DA",
+    backgroundColor: "#FFFFFF",
+  },
+  chipActive: { backgroundColor: "#E8EBF5", borderColor: "#B9C1DE" },
+  chipText: { color: MavoraColors.textSecondary, fontSize: 11, fontWeight: "600" },
+  chipTextActive: { color: MavoraColors.admin, fontWeight: "800" },
   input: {
     flex: 1,
     minHeight: 42,

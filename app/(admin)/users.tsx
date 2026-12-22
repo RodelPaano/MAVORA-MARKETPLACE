@@ -8,15 +8,20 @@ import {
   ScrollView,
   StyleSheet,
   Text,
-  TextInput,
   View,
 } from "react-native";
 
 import { MavoraColors } from "@/constants/theme";
 import {
+  AdminPeriodTabs,
+  AdminSearchField,
+} from "@/features/admin/presentation/components/admin-list-controls";
+import {
   deleteAdminUser,
   fetchAdminUsers,
+  matchesAdminPeriod,
   setAdminUserSuspended,
+  type AdminPeriod,
   type AdminUser,
 } from "@/features/admin/presentation/controllers/admin.controller";
 
@@ -52,6 +57,7 @@ function DetailRow({ label, value }: { label: string; value: string }) {
 export default function AdminUsersScreen() {
   const [users, setUsers] = useState<AdminUser[]>([]);
   const [filter, setFilter] = useState<(typeof FILTERS)[number]>("all");
+  const [period, setPeriod] = useState<AdminPeriod>("all");
   const [search, setSearch] = useState("");
   const [isLoading, setIsLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
@@ -86,9 +92,14 @@ export default function AdminUsersScreen() {
     };
   }, [load]);
 
+  const periodUsers = useMemo(
+    () => users.filter((user) => matchesAdminPeriod(user.createdAt, period)),
+    [period, users],
+  );
+
   const visible = useMemo(() => {
     const term = search.trim().toLowerCase();
-    return users.filter((user) => {
+    return periodUsers.filter((user) => {
       const filterMatch =
         filter === "all" ||
         (filter === "restricted" ? user.isSuspended : user.role === filter);
@@ -100,10 +111,17 @@ export default function AdminUsersScreen() {
         user.id.toLowerCase().includes(term);
       return filterMatch && searchMatch;
     });
-  }, [filter, search, users]);
+  }, [filter, periodUsers, search]);
 
-  const restrictedCount = users.filter((user) => user.isSuspended).length;
-  const sellerCount = users.filter((user) => user.role === "seller").length;
+  const restrictedCount = periodUsers.filter((user) => user.isSuspended).length;
+  const sellerCount = periodUsers.filter((user) => user.role === "seller").length;
+  const filterCounts = {
+    all: periodUsers.length,
+    customer: periodUsers.filter((user) => user.role === "customer").length,
+    seller: periodUsers.filter((user) => user.role === "seller").length,
+    admin: periodUsers.filter((user) => user.role === "admin").length,
+    restricted: restrictedCount,
+  };
 
   const openDetails = (user: AdminUser) => {
     setSelected(user);
@@ -195,16 +213,12 @@ export default function AdminUsersScreen() {
           </View>
         </View>
 
-        <View style={styles.searchWrap}>
-          <Ionicons name="search" size={16} color={MavoraColors.textSecondary} />
-          <TextInput
-            value={search}
-            onChangeText={setSearch}
-            placeholder="Search by name, email, phone, or user ID"
-            placeholderTextColor="#8A817A"
-            style={styles.searchInput}
-          />
-        </View>
+        <AdminSearchField
+          value={search}
+          onChangeText={setSearch}
+          placeholder="Search by name, email, phone, or user ID"
+        />
+        <AdminPeriodTabs value={period} onChange={setPeriod} />
 
         <View style={styles.chipRow}>
           {FILTERS.map((item) => (
@@ -213,14 +227,14 @@ export default function AdminUsersScreen() {
               onPress={() => setFilter(item)}
               style={[styles.chip, filter === item && styles.chipActive]}>
               <Text style={[styles.chipText, filter === item && styles.chipTextActive]}>
-                {item}
+                {item} ({filterCounts[item]})
               </Text>
             </Pressable>
           ))}
         </View>
 
         <Text style={styles.resultCount}>
-          Showing {visible.length} of {users.length} {users.length === 1 ? "user" : "users"}
+          Showing {visible.length} of {periodUsers.length} {periodUsers.length === 1 ? "user" : "users"}
         </Text>
 
         {error ? (
@@ -523,9 +537,10 @@ const styles = StyleSheet.create({
   eyebrow: { color: MavoraColors.admin, fontSize: 10, fontWeight: "800", letterSpacing: 1.2 },
   title: { marginTop: 6, color: MavoraColors.textPrimary, fontSize: 30, fontWeight: "800" },
   intro: { marginTop: 6, color: MavoraColors.textSecondary, fontSize: 13, lineHeight: 19 },
-  summaryRow: { flexDirection: "row", gap: 10, marginBottom: 14 },
+  summaryRow: { flexDirection: "row", flexWrap: "wrap", gap: 10, marginBottom: 14 },
   summaryCard: {
-    flex: 1,
+    flexGrow: 1,
+    minWidth: 140,
     padding: 12,
     borderRadius: 14,
     borderWidth: 1,

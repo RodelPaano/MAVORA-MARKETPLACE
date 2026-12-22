@@ -5,16 +5,22 @@ import { createSignedUrl, guardedRpc, requireSupabase } from "@/core/services/su
 import type {
   AdminBusinessRowDto as RawBusinessRow,
   AdminOrderRowDto as RawOrderRow,
+  AdminOrderDetailsDto as RawOrderDetails,
+  AdminStaffRowDto as RawStaffRow,
   AdminApplicationRowDto as RawApplicationRow,
   AdminUserRpcRowDto as RawUserRow,
   AdminCategoryRowDto as RawCategoryRow,
   AdminPaymentRowDto as RawPaymentRow,
+  AdminReviewRowDto as RawReviewRow,
 } from "@/features/admin/data/dto/responses/admin-dto";
 import type {
   AdminApplication,
   AdminBusiness,
   AdminCategory,
   AdminOrder,
+  AdminOrderDetails,
+  AdminReview,
+  AdminStaff,
   AdminSubscriptionPayment,
   AdminUser,
   PlatformSummary,
@@ -26,10 +32,68 @@ export type {
   AdminBusiness,
   AdminCategory,
   AdminOrder,
+  AdminOrderDetails,
+  AdminReview,
+  AdminStaff,
   AdminSubscriptionPayment,
   AdminUser,
   PlatformSummary,
 } from "@/features/admin/data/models/admin.model";
+
+function mapOrderDetailsRow(row: RawOrderDetails): AdminOrderDetails {
+  return {
+    id: row.id,
+    orderNumber: row.orderNumber,
+    status: row.status,
+    paymentStatus: row.paymentStatus,
+    fulfillmentType: row.fulfillmentType,
+    paymentMethod: row.paymentMethod,
+    subtotal: Number(row.subtotal) || 0,
+    deliveryFee: Number(row.deliveryFee) || 0,
+    total: Number(row.total) || 0,
+    deliveryAddress: row.deliveryAddress,
+    pickupTime: row.pickupTime,
+    createdAt: row.createdAt,
+    updatedAt: row.updatedAt,
+    customerName: row.customerName?.trim() || "Customer",
+    customerPhone: row.customerPhone,
+    customerEmail: row.customerEmail,
+    customerSuspended: Boolean(row.customerSuspended),
+    customerOrderRestrictedUntil: row.customerOrderRestrictedUntil,
+    businessId: row.businessId,
+    businessName: row.businessName?.trim() || "Business",
+    businessOwnerName: row.businessOwnerName,
+    businessStatus: row.businessStatus,
+    branchName: row.branchName?.trim() || "Branch",
+    branchAddress: row.branchAddress,
+    branchContact: row.branchContact,
+    items: (row.items ?? []).map((item) => ({
+      id: item.id,
+      productId: item.productId,
+      productName: item.productName,
+      quantity: Number(item.quantity) || 0,
+      unitPrice: Number(item.unitPrice) || 0,
+      unitCost: Number(item.unitCost) || 0,
+      subtotal: Number(item.subtotal) || 0,
+    })),
+    payments: (row.payments ?? []).map((payment) => ({
+      id: payment.id,
+      amount: Number(payment.amount) || 0,
+      status: payment.status,
+      receiptUrl: payment.receiptUrl,
+      adminNotes: payment.adminNotes,
+      reviewedAt: payment.reviewedAt,
+      createdAt: payment.createdAt,
+    })),
+    statusHistory: (row.statusHistory ?? []).map((history) => ({
+      id: history.id,
+      status: history.status,
+      notes: history.notes,
+      changedByName: history.changedByName,
+      createdAt: history.createdAt,
+    })),
+  };
+}
 
 function slugFrom(name: string) {
   return name
@@ -97,19 +161,32 @@ export class AdminDataSource implements IAdminDataSource {
     try {
       const { data, error } = await requireSupabase()
         .from(AppTables.businesses)
-        .select("id, business_name, status, created_at, profiles(full_name)")
+        .select(
+          "id, business_name, status, created_at, profiles(full_name), subscriptions(status, trial_ends_at, current_period_end, created_at)",
+        )
         .order("created_at", { ascending: false })
         .limit(200);
       if (error) throw error;
 
       return ((data ?? []) as unknown as RawBusinessRow[]).map((row) => {
         const owner = Array.isArray(row.profiles) ? row.profiles[0] ?? null : row.profiles;
+        const subscriptions = Array.isArray(row.subscriptions)
+          ? row.subscriptions
+          : row.subscriptions
+            ? [row.subscriptions]
+            : [];
+        const latestSubscription = subscriptions
+          .slice()
+          .sort((a, b) => (b.created_at ?? "").localeCompare(a.created_at ?? ""))[0] ?? null;
         return {
           id: row.id,
           name: row.business_name,
           status: row.status,
           ownerName: owner?.full_name?.trim() || "No name on profile",
           createdAt: row.created_at,
+          subscriptionStatus: latestSubscription?.status ?? null,
+          trialEndsAt: latestSubscription?.trial_ends_at ?? null,
+          currentPeriodEnd: latestSubscription?.current_period_end ?? null,
         };
       });
     } catch (error) {
@@ -136,22 +213,37 @@ export class AdminDataSource implements IAdminDataSource {
 
   async fetchOrders(): Promise<AdminOrder[]> {
     try {
-      const { data, error } = await requireSupabase()
-        .from(AppTables.orders)
-        .select(
-          "id, order_number, status, payment_status, total, created_at, businesses(business_name), branches(branch_name)",
-        )
-        .order("created_at", { ascending: false })
-        .limit(100);
-      if (error) throw error;
+      const client = requireSupabase();
+      const pageSize = 1000;
+      const rows: RawOrderRow[] = [];
 
-      return ((data ?? []) as unknown as RawOrderRow[]).map((row) => {
+      for (let page = 0; page < 20; page += 1) {
+        const from = page * pageSize;
+        const { data, error } = await client
+          .from(AppTables.orders)
+          .select(
+            "id, order_number, status, payment_status, total, created_at, businesses(id, business_name), branches(branch_name), profiles(full_name)",
+          )
+          .order("created_at", { ascending: false })
+          .order("id", { ascending: false })
+          .range(from, from + pageSize - 1);
+        if (error) throw error;
+        const pageRows = (data ?? []) as unknown as RawOrderRow[];
+        rows.push(...pageRows);
+        if (pageRows.length < pageSize) break;
+      }
+
+      return rows.map((row) => {
         const business = Array.isArray(row.businesses)
           ? row.businesses[0] ?? null
           : row.businesses;
         const branch = Array.isArray(row.branches)
           ? row.branches[0] ?? null
           : row.branches;
+        const customer = Array.isArray(row.profiles)
+          ? row.profiles[0] ?? null
+          : row.profiles;
+        const businessName = business?.business_name ?? "Business";
         return {
           id: row.id,
           orderNumber: row.order_number,
@@ -159,10 +251,89 @@ export class AdminDataSource implements IAdminDataSource {
           paymentStatus: row.payment_status,
           total: Number(row.total),
           createdAt: row.created_at,
-          businessName: business?.business_name ?? "Business",
+          businessId: business?.id ?? businessName,
+          businessName,
           branchName: branch?.branch_name ?? "Branch",
+          customerName: customer?.full_name?.trim() || "Customer",
         };
       });
+    } catch (error) {
+      throw mapError(error);
+    }
+  }
+
+  async fetchOrderDetails(orderId: string): Promise<AdminOrderDetails | null> {
+    try {
+      const { data, error } = await guardedRpc(AppRpc.adminGetOrderDetails, {
+        p_order_id: orderId,
+      });
+      if (error) throw error;
+      if (!data) return null;
+      return mapOrderDetailsRow(data as unknown as RawOrderDetails);
+    } catch (error) {
+      throw mapError(error);
+    }
+  }
+
+  async fetchStaff(): Promise<AdminStaff[]> {
+    try {
+      const { data, error } = await guardedRpc(AppRpc.adminListStaff);
+      if (error) throw error;
+      return ((data ?? []) as RawStaffRow[]).map((row) => ({
+        memberId: row.member_id,
+        businessId: row.business_id,
+        businessName: row.business_name,
+        profileId: row.profile_id,
+        fullName: row.full_name?.trim() || "Staff",
+        email: row.email,
+        phone: row.phone_number,
+        avatarUrl: row.avatar_url,
+        staffType: row.staff_type,
+        memberStatus: row.member_status,
+        memberRole: row.member_role,
+        roleName: row.role_name,
+        accountRole: row.account_role,
+        isSuspended: Boolean(row.is_suspended),
+        branches: row.branches,
+        createdAt: row.created_at,
+        removedAt: row.removed_at,
+        lastSignInAt: row.last_sign_in_at,
+      }));
+    } catch (error) {
+      throw mapError(error);
+    }
+  }
+
+  async setStaffSuspended(memberId: string, suspended: boolean): Promise<void> {
+    try {
+      const { error } = await guardedRpc(AppRpc.adminSetStaffSuspended, {
+        p_member_id: memberId,
+        p_suspended: suspended,
+      });
+      if (error) throw error;
+    } catch (error) {
+      throw mapError(error);
+    }
+  }
+
+  async setStaffBlocked(memberId: string, blocked: boolean): Promise<void> {
+    try {
+      const { error } = await guardedRpc(AppRpc.adminSetStaffBlocked, {
+        p_member_id: memberId,
+        p_blocked: blocked,
+      });
+      if (error) throw error;
+    } catch (error) {
+      throw mapError(error);
+    }
+  }
+
+  async deleteStaff(memberId: string): Promise<void> {
+    try {
+      const { error } = await guardedRpc(AppRpc.adminDeleteStaff, {
+        p_member_id: memberId,
+      });
+      if (error) throw error;
     } catch (error) {
       throw mapError(error);
     }
@@ -267,7 +438,7 @@ export class AdminDataSource implements IAdminDataSource {
     try {
       const { data, error } = await requireSupabase()
         .from(AppTables.categories)
-        .select("id, name, is_active")
+        .select("id, name, is_active, created_at")
         .order("name");
       if (error) throw error;
 
@@ -276,6 +447,7 @@ export class AdminDataSource implements IAdminDataSource {
         name: row.name,
         slug: slugFrom(row.name),
         isActive: row.is_active,
+        createdAt: row.created_at ?? null,
       }));
     } catch (error) {
       throw mapError(error);
@@ -377,6 +549,61 @@ export class AdminDataSource implements IAdminDataSource {
       throw mapError(error);
     }
   }
+
+  async fetchReviews(): Promise<AdminReview[]> {
+    try {
+      const { data, error } = await requireSupabase()
+        .from(AppTables.productReviews)
+        .select(
+          "id, order_id, product_id, customer_id, rating, feedback, created_at, updated_at, products(name), businesses(business_name), profiles(full_name)",
+        )
+        .order("created_at", { ascending: false })
+        .limit(300);
+      if (error) throw error;
+
+      return ((data ?? []) as unknown as RawReviewRow[]).map((row) => {
+        const product = Array.isArray(row.products)
+          ? row.products[0] ?? null
+          : row.products;
+        const business = Array.isArray(row.businesses)
+          ? row.businesses[0] ?? null
+          : row.businesses;
+        const profile = Array.isArray(row.profiles)
+          ? row.profiles[0] ?? null
+          : row.profiles;
+        return {
+          id: row.id,
+          orderId: row.order_id,
+          productName: product?.name?.trim() || "Product",
+          businessName: business?.business_name?.trim() || "Business",
+          customerId: row.customer_id ?? "",
+          reviewerName: profile?.full_name?.trim() || "Verified buyer",
+          rating: Number(row.rating),
+          feedback: row.feedback?.trim() || null,
+          createdAt: row.created_at,
+          updatedAt: row.updated_at,
+        };
+      });
+    } catch (error) {
+      throw mapError(error);
+    }
+  }
+
+  async updateReview(
+    reviewId: string,
+    rating: number,
+    feedback: string | null,
+  ): Promise<void> {
+    try {
+      const { error } = await requireSupabase()
+        .from(AppTables.productReviews)
+        .update({ rating, feedback })
+        .eq("id", reviewId);
+      if (error) throw error;
+    } catch (error) {
+      throw mapError(error);
+    }
+  }
 }
 
 const dataSource = new AdminDataSource();
@@ -464,5 +691,17 @@ export async function reviewSubscriptionPayment(
   notes: string | null,
 ): Promise<void> {
   await dataSource.reviewSubscriptionPayment(paymentId, action, notes);
+}
+
+export async function fetchAdminReviews(): Promise<AdminReview[]> {
+  return dataSource.fetchReviews();
+}
+
+export async function updateAdminReview(
+  reviewId: string,
+  rating: number,
+  feedback: string | null,
+): Promise<void> {
+  await dataSource.updateReview(reviewId, rating, feedback);
 }
 

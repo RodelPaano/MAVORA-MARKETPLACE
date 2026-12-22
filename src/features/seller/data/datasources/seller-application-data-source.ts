@@ -35,9 +35,15 @@ function mapApplication(row: RawApplicationRow): SellerApplicationModel {
 export class SellerApplicationDataSource implements ISellerApplicationDataSource {
   async fetchMine(): Promise<SellerApplicationModel[]> {
     try {
-      const { data, error } = await requireSupabase()
+      const client = requireSupabase();
+      const { data: userData, error: userError } = await client.auth.getUser();
+      if (userError) throw userError;
+      const userId = userData.user?.id;
+      if (!userId) return [];
+      const { data, error } = await client
         .from(AppTables.sellerApplications)
         .select(APPLICATION_SELECT)
+        .eq("profile_id", userId)
         .order("created_at", { ascending: false });
       if (error) throw error;
       return ((data ?? []) as RawApplicationRow[]).map(mapApplication);

@@ -3,8 +3,11 @@ import {
   mapAdminApplicationModelToEntity,
   mapAdminBusinessModelToEntity,
   mapAdminCategoryModelToEntity,
+  mapAdminOrderDetailsModelToEntity,
   mapAdminOrderModelToEntity,
   mapAdminPaymentModelToEntity,
+  mapAdminStaffModelToEntity,
+  mapAdminReviewModelToEntity,
   mapAdminUserModelToEntity,
   mapPlatformSummaryModelToEntity,
 } from "@/features/admin/data/mapper/admin-mapper";
@@ -12,7 +15,10 @@ import type {
   AdminApplicationEntity,
   AdminBusinessEntity,
   AdminCategoryEntity,
+  AdminOrderDetailsEntity,
   AdminOrderEntity,
+  AdminReviewEntity,
+  AdminStaffEntity,
   AdminSubscriptionPaymentEntity,
   AdminUserEntity,
   PlatformSummaryEntity,
@@ -22,6 +28,7 @@ import type {
   ReviewBusinessInput,
   ReviewSellerApplicationInput,
   ReviewSubscriptionPaymentInput,
+  UpdateAdminReviewInput,
 } from "@/features/admin/domain/inputs/admin.inputs";
 import type { IAdminRepository } from "@/features/admin/domain/repositories/i-admin.repository";
 
@@ -50,6 +57,28 @@ export class AdminRepositoryImpl implements IAdminRepository {
   async fetchOrders(): Promise<AdminOrderEntity[]> {
     const models = await this.dataSource.fetchOrders();
     return models.map(mapAdminOrderModelToEntity);
+  }
+
+  async fetchOrderDetails(orderId: string): Promise<AdminOrderDetailsEntity | null> {
+    const model = await this.dataSource.fetchOrderDetails(orderId);
+    return model ? mapAdminOrderDetailsModelToEntity(model) : null;
+  }
+
+  async fetchStaff(): Promise<AdminStaffEntity[]> {
+    const models = await this.dataSource.fetchStaff();
+    return models.map(mapAdminStaffModelToEntity);
+  }
+
+  setStaffSuspended(memberId: string, suspended: boolean): Promise<void> {
+    return this.dataSource.setStaffSuspended(memberId, suspended);
+  }
+
+  setStaffBlocked(memberId: string, blocked: boolean): Promise<void> {
+    return this.dataSource.setStaffBlocked(memberId, blocked);
+  }
+
+  deleteStaff(memberId: string): Promise<void> {
+    return this.dataSource.deleteStaff(memberId);
   }
 
   async fetchApplications(): Promise<AdminApplicationEntity[]> {
@@ -105,6 +134,19 @@ export class AdminRepositoryImpl implements IAdminRepository {
       input.paymentId,
       input.action,
       input.notes,
+    );
+  }
+
+  async fetchReviews(): Promise<AdminReviewEntity[]> {
+    const models = await this.dataSource.fetchReviews();
+    return models.map(mapAdminReviewModelToEntity);
+  }
+
+  updateReview(input: UpdateAdminReviewInput): Promise<void> {
+    return this.dataSource.updateReview(
+      input.reviewId,
+      input.rating,
+      input.feedback,
     );
   }
 }

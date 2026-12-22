@@ -45,6 +45,8 @@ export function mapProfileModelToEntity(model: ProfileModel): ProfileEntity {
     phoneNumber: model.phoneNumber,
     avatarUrl: model.avatarUrl,
     isSuspended: model.isSuspended,
+    ageVerified: model.ageVerified,
+    ageVerifiedAt: model.ageVerifiedAt,
     createdAt: model.createdAt,
     updatedAt: model.updatedAt,
   };
@@ -88,6 +90,8 @@ export function toProfileRecordDto(data: unknown): ProfileRecordDto {
   if (typeof isSuspended !== "boolean") {
     throw ValidationError("The account profile response is invalid.");
   }
+  const ageVerified = record.age_verified;
+  const ageVerifiedAt = record.age_verified_at;
 
   return {
     id: requiredString("id"),
@@ -96,6 +100,8 @@ export function toProfileRecordDto(data: unknown): ProfileRecordDto {
     phone_number: nullableString("phone_number"),
     avatar_url: nullableString("avatar_url"),
     is_suspended: isSuspended,
+    ...(typeof ageVerified === "boolean" ? { age_verified: ageVerified } : {}),
+    ...(ageVerifiedAt === null || typeof ageVerifiedAt === "string" ? { age_verified_at: ageVerifiedAt as string | null } : {}),
     created_at: requiredString("created_at"),
     updated_at: requiredString("updated_at"),
   };
@@ -109,6 +115,8 @@ export function mapProfileDataToModel(data: ProfileRecordDto): ProfileModel {
     phoneNumber: toOptionalString(data.phone_number),
     avatarUrl: toOptionalString(data.avatar_url),
     isSuspended: toBoolean(data.is_suspended),
+    ageVerified: data.age_verified === true,
+    ageVerifiedAt: data.age_verified_at ? toDate(data.age_verified_at) : undefined,
     createdAt: toDate(data.created_at),
     updatedAt: toDate(data.updated_at),
   };

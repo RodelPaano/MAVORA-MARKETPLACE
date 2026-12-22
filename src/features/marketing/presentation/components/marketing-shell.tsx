@@ -13,6 +13,7 @@ import {
 
 import { MavoraLogo, MavoraMark } from "@/components/brand/mavora-logo";
 import { MavoraColors } from "@/constants/theme";
+import { useAuth } from "@/features/auth/presentation/providers/auth-provider";
 
 const web = Platform.OS === "web";
 
@@ -116,6 +117,8 @@ export function MarketingHeader({ active }: { active?: string }) {
 
 export function MarketingFooter() {
   const router = useRouter();
+  const { user, role, canAccessSeller } = useAuth();
+  const showSellerLink = !(user && (role === "admin" || role === "seller" || canAccessSeller));
 
   return (
     <View style={styles.footer}>
@@ -141,7 +144,9 @@ export function MarketingFooter() {
             <Text style={styles.footerColumnTitle}>COMPANY</Text>
             <FooterLink label="Help center" onPress={() => router.push("/faq")} />
             <FooterLink label="Who built this" onPress={() => router.push("/about")} />
-            <FooterLink label="Become a seller" onPress={() => router.push("/apply-seller")} />
+            {showSellerLink ? (
+              <FooterLink label="Become a seller" onPress={() => router.push("/apply-seller")} />
+            ) : null}
           </View>
         </View>
       </View>

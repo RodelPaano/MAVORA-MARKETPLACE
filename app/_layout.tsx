@@ -106,8 +106,10 @@ function RootNavigator({ colors, isDark }: { colors: MavoraThemePalette; isDark:
     ) {
       router.replace('/');
     }
+    else if (pathname === '/apply-seller' && role === 'admin') router.replace('/admin-dashboard');
+    else if (pathname === '/apply-seller' && (role === 'seller' || canAccessSeller)) router.replace('/seller-dashboard');
     else if (pathname === '/' && role === 'admin') router.replace('/admin-dashboard');
-    else if (pathname === '/' && role === 'seller') router.replace('/seller-dashboard');
+    else if (pathname === '/' && (role === 'seller' || canAccessSeller)) router.replace('/seller-dashboard');
     else if (pathname === '/' && role === 'customer') router.replace('/market');
   }, [canAccessSeller, isLoading, navigationState?.key, pathname, role, routeGroup, router, user]);
 

@@ -41,7 +41,7 @@
       [
         "expo-camera",
         {
-          "cameraPermission": "Allow MAVORA to use your camera to scan product barcodes for POS sales.",
+          "cameraPermission": "Allow MAVORA to use your camera to scan barcodes and take photos for account review.",
           "microphonePermission": false,
           "recordAudioAndroid": false
         }

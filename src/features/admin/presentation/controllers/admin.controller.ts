@@ -4,8 +4,11 @@ import {
   mapAdminApplicationEntityToModel,
   mapAdminBusinessEntityToModel,
   mapAdminCategoryEntityToModel,
+  mapAdminOrderDetailsEntityToModel,
   mapAdminOrderEntityToModel,
   mapAdminPaymentEntityToModel,
+  mapAdminStaffEntityToModel,
+  mapAdminReviewEntityToModel,
   mapAdminUserEntityToModel,
   mapPlatformSummaryEntityToModel,
 } from "@/features/admin/data/mapper/admin-mapper";
@@ -14,6 +17,9 @@ import type {
   AdminBusiness,
   AdminCategory,
   AdminOrder,
+  AdminOrderDetails,
+  AdminReview,
+  AdminStaff,
   AdminSubscriptionPayment,
   AdminUser,
   PlatformSummary,
@@ -21,11 +27,15 @@ import type {
 import {
   CreateAdminCategoryUseCase,
   DeleteAdminUserUseCase,
+  DeleteStaffUseCase,
   FetchAdminApplicationsUseCase,
   FetchAdminBusinessesUseCase,
   FetchAdminCategoriesUseCase,
+  FetchAdminOrderDetailsUseCase,
   FetchAdminOrdersUseCase,
+  FetchAdminStaffUseCase,
   FetchAdminReceiptUrlUseCase,
+  FetchAdminReviewsUseCase,
   FetchAdminSubscriptionPaymentsUseCase,
   FetchAdminUsersUseCase,
   FetchPlatformSummaryUseCase,
@@ -33,7 +43,10 @@ import {
   ReviewBusinessUseCase,
   ReviewSubscriptionPaymentUseCase,
   SetAdminCategoryActiveUseCase,
+  SetStaffBlockedUseCase,
+  SetStaffSuspendedUseCase,
   SetUserSuspendedUseCase,
+  UpdateAdminReviewUseCase,
 } from "@/features/admin/domain/usecases/admin-usecases";
 
 export type {
@@ -41,16 +54,39 @@ export type {
   AdminBusiness,
   AdminCategory,
   AdminOrder,
+  AdminOrderDetails,
+  AdminReview,
+  AdminStaff,
   AdminSubscriptionPayment,
   AdminUser,
   PlatformSummary,
 } from "@/features/admin/data/models/admin.model";
+
+export {
+  ADMIN_PERIOD_OPTIONS,
+  adminPeriodCaption,
+  adminPeriodStart,
+  matchesAdminPeriod,
+  summarizeAdminOrderStores,
+  groupAdminStoreOrdersByPeriod,
+} from "@/features/admin/domain/usecases/admin-period";
+export type {
+  AdminPeriod,
+  AdminPeriodOption,
+  AdminOrderStoreSummary,
+  AdminOrderBucketGroup,
+} from "@/features/admin/domain/usecases/admin-period";
 
 const repository = new AdminRepositoryImpl(new AdminDataSource());
 const fetchSummary = new FetchPlatformSummaryUseCase(repository);
 const fetchBusinesses = new FetchAdminBusinessesUseCase(repository);
 const reviewBusinessUC = new ReviewBusinessUseCase(repository);
 const fetchOrders = new FetchAdminOrdersUseCase(repository);
+const fetchOrderDetailsUC = new FetchAdminOrderDetailsUseCase(repository);
+const fetchStaffUC = new FetchAdminStaffUseCase(repository);
+const setStaffSuspendedUC = new SetStaffSuspendedUseCase(repository);
+const setStaffBlockedUC = new SetStaffBlockedUseCase(repository);
+const deleteStaffUC = new DeleteStaffUseCase(repository);
 const fetchApplications = new FetchAdminApplicationsUseCase(repository);
 const reviewApplicationUC = new ReviewApplicationUseCase(repository);
 const fetchUsers = new FetchAdminUsersUseCase(repository);
@@ -62,6 +98,8 @@ const setCategoryActiveUC = new SetAdminCategoryActiveUseCase(repository);
 const fetchPayments = new FetchAdminSubscriptionPaymentsUseCase(repository);
 const fetchReceiptUrl = new FetchAdminReceiptUrlUseCase(repository);
 const reviewPaymentUC = new ReviewSubscriptionPaymentUseCase(repository);
+const fetchReviewsUC = new FetchAdminReviewsUseCase(repository);
+const updateReviewUC = new UpdateAdminReviewUseCase(repository);
 
 export async function fetchPlatformSummary(
   fromDate: string,
@@ -87,6 +125,33 @@ export function reviewBusiness(
 export async function fetchAdminOrders(): Promise<AdminOrder[]> {
   const orders = await fetchOrders.execute();
   return orders.map(mapAdminOrderEntityToModel);
+}
+
+export async function fetchAdminOrderDetails(
+  orderId: string,
+): Promise<AdminOrderDetails | null> {
+  const details = await fetchOrderDetailsUC.execute(orderId);
+  return details ? mapAdminOrderDetailsEntityToModel(details) : null;
+}
+
+export async function fetchAdminStaff(): Promise<AdminStaff[]> {
+  const staff = await fetchStaffUC.execute();
+  return staff.map(mapAdminStaffEntityToModel);
+}
+
+export function setStaffSuspended(
+  memberId: string,
+  suspended: boolean,
+): Promise<void> {
+  return setStaffSuspendedUC.execute(memberId, suspended);
+}
+
+export function setStaffBlocked(memberId: string, blocked: boolean): Promise<void> {
+  return setStaffBlockedUC.execute(memberId, blocked);
+}
+
+export function deleteStaff(memberId: string): Promise<void> {
+  return deleteStaffUC.execute(memberId);
 }
 
 export async function fetchAdminApplications(): Promise<AdminApplication[]> {
@@ -153,4 +218,17 @@ export function reviewSubscriptionPayment(
   notes: string | null,
 ): Promise<void> {
   return reviewPaymentUC.execute({ paymentId, action, notes });
+}
+
+export async function fetchAdminReviews(): Promise<AdminReview[]> {
+  const reviews = await fetchReviewsUC.execute();
+  return reviews.map(mapAdminReviewEntityToModel);
+}
+
+export function updateAdminReview(
+  reviewId: string,
+  rating: number,
+  feedback: string | null,
+): Promise<void> {
+  return updateReviewUC.execute({ reviewId, rating, feedback });
 }

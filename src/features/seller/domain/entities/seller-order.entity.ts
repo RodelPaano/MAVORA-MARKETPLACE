@@ -7,6 +7,9 @@ export type SellerOrderSummaryEntity = {
   fulfillmentType: string;
   total: number | string;
   createdAt: string;
+  customerId: string;
+  customerName: string | null;
+  customerPhone: string | null;
   businessName: string | null;
   branchName: string | null;
 };

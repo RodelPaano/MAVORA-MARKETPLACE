@@ -73,6 +73,8 @@ export type SellerExpenseModel = {
   amount: number;
   description: string | null;
   expenseDate: string;
+  productId: string | null;
+  productName: string | null;
 };
 
 export type InventoryRow = InventoryRowModel;

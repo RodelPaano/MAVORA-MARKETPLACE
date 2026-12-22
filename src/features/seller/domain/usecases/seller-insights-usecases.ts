@@ -176,11 +176,13 @@ export class CreateSellerExpenseUseCase {
       throw ValidationError("Enter an amount greater than zero.");
     }
     if (!input.expenseDate) throw ValidationError("Choose the expense date.");
+    if (input.productId) assertId(input.productId, "product");
     await this.repository.createExpense({
       ...input,
       category: input.category.trim(),
       amount: Math.round(input.amount * 100) / 100,
       description: input.description?.trim() || null,
+      productId: input.productId || null,
     });
   }
 }

@@ -117,6 +117,7 @@ const navigationSections: {
         icon: "receipt-outline",
         feature: "order_management",
       },
+      { label: "Reviews", href: "/seller-reviews", icon: "star-outline" },
       {
         label: "Expenses",
         href: "/expenses",
@@ -153,6 +154,7 @@ const navigationSections: {
         icon: "git-compare-outline",
         feature: "multi_branch_reports",
       },
+      { label: "Profit per product", href: "/seller-profitability", icon: "trending-up-outline" },
     ],
   },
   {

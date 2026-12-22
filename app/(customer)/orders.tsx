@@ -18,21 +18,18 @@ import {
   orderStatusLabel,
 } from "@/core/constants/status";
 import { useAuth } from "@/features/auth/presentation/providers/auth-provider";
-import type { CustomerOrder } from "@/features/orders/presentation/controllers/customer-orders.controller";
+import { OrderDoneCheck } from "@/features/shared/presentation/components/order-done-check";
+import { OrderListControls } from "@/features/shared/presentation/components/order-list-controls";
+import {
+  ORDER_LIST_CATEGORIES,
+  ORDER_LIST_SORTS,
+  countOrdersByCategory,
+  filterAndSortOrderList,
+  type CustomerOrder,
+  type OrderListCategory,
+  type OrderListSort,
+} from "@/features/orders/presentation/controllers/customer-orders.controller";
 import { useCustomerOrders } from "@/features/orders/presentation/use-customer-orders";
-
-type OrderTab = "active" | "history";
-
-const activeStatuses = new Set([
-  "pending",
-  "confirmed",
-  "preparing",
-  "ready_for_pickup",
-  "out_for_delivery",
-]);
-
-/** Orders older than this move out of the main list into past weeks and months. */
-const RECENT_WINDOW_MS = 7 * 24 * 60 * 60 * 1000;
 
 const formatPrice = (value: number | string) =>
   Number(value).toLocaleString("en-PH", {
@@ -113,6 +110,7 @@ function OrderCard({
           </View>
         </View>
         <View style={[styles.statusPill, statusStyle(order.status)]}>
+          <OrderDoneCheck status={order.status} size={12} />
           <Text style={styles.statusText}>{orderStatusLabel(order.status)}</Text>
         </View>
       </View>
@@ -232,54 +230,15 @@ export default function OrdersScreen() {
   const { user } = useAuth();
   const { orders, error, isLoading, isMutating, reload, cancelOrder } =
     useCustomerOrders(user?.id);
-  const [tab, setTab] = useState<OrderTab>("active");
+  const [orderCategory, setOrderCategory] = useState<OrderListCategory>("all");
+  const [orderSort, setOrderSort] = useState<OrderListSort>("newest");
   const [confirmingOrderId, setConfirmingOrderId] = useState<string | null>(null);
-  const [showOlder, setShowOlder] = useState(false);
 
-  const { recentOrders, olderOrders } = useMemo(() => {
-    const cutoff = Date.now() - RECENT_WINDOW_MS;
-    const recent: CustomerOrder[] = [];
-    const older: CustomerOrder[] = [];
-    for (const order of orders) {
-      const createdAt = new Date(order.created_at).getTime();
-      if (Number.isNaN(createdAt) || createdAt >= cutoff) recent.push(order);
-      else older.push(order);
-    }
-    return { recentOrders: recent, olderOrders: older };
-  }, [orders]);
-
+  const categoryCounts = useMemo(() => countOrdersByCategory(orders), [orders]);
   const visibleOrders = useMemo(
-    () =>
-      recentOrders.filter((order) =>
-        tab === "active"
-          ? activeStatuses.has(order.status)
-          : !activeStatuses.has(order.status),
-      ),
-    [recentOrders, tab],
+    () => filterAndSortOrderList(orders, orderCategory, orderSort),
+    [orders, orderCategory, orderSort],
   );
-  const olderVisibleOrders = useMemo(
-    () =>
-      olderOrders.filter((order) =>
-        tab === "active"
-          ? activeStatuses.has(order.status)
-          : !activeStatuses.has(order.status),
-      ),
-    [olderOrders, tab],
-  );
-  const olderGroups = useMemo(() => {
-    const groups = new Map<string, CustomerOrder[]>();
-    for (const order of olderVisibleOrders) {
-      const date = new Date(order.created_at);
-      const key = Number.isNaN(date.getTime())
-        ? "Earlier orders"
-        : date.toLocaleDateString("en-PH", { month: "long", year: "numeric" });
-      const group = groups.get(key);
-      if (group) group.push(order);
-      else groups.set(key, [order]);
-    }
-    return Array.from(groups.entries());
-  }, [olderVisibleOrders]);
-  const activeCount = recentOrders.filter((order) => activeStatuses.has(order.status)).length;
 
   const handleCancel = async (orderId: string) => {
     const success = await cancelOrder(orderId);
@@ -313,41 +272,20 @@ export default function OrdersScreen() {
         <Text style={styles.eyebrow}>YOUR PURCHASES</Text>
         <Text style={styles.title}>My orders</Text>
         <Text style={styles.intro}>
-          Follow each order from confirmation through pickup or delivery. Orders older
-          than 1 week are kept under past weeks and months.
+          See all your orders in one place: pending, in progress, completed, and
+          cancelled. Use the categories and sorting to find any order.
         </Text>
 
-        <View style={styles.tabs}>
-          <Pressable
-            accessibilityRole="tab"
-            accessibilityState={{ selected: tab === "active" }}
-            onPress={() => setTab("active")}
-            style={[styles.tab, tab === "active" && styles.tabActive]}>
-            <Text style={[styles.tabText, tab === "active" && styles.tabTextActive]}>
-              In progress
-            </Text>
-            {activeCount > 0 ? (
-              <View style={[styles.tabCount, tab === "active" && styles.tabCountActive]}>
-                <Text
-                  style={[
-                    styles.tabCountText,
-                    tab === "active" && styles.tabCountTextActive,
-                  ]}>
-                  {activeCount}
-                </Text>
-              </View>
-            ) : null}
-          </Pressable>
-          <Pressable
-            accessibilityRole="tab"
-            accessibilityState={{ selected: tab === "history" }}
-            onPress={() => setTab("history")}
-            style={[styles.tab, tab === "history" && styles.tabActive]}>
-            <Text style={[styles.tabText, tab === "history" && styles.tabTextActive]}>
-              Past orders
-            </Text>
-          </Pressable>
-        </View>
+        <OrderListControls
+          category={orderCategory}
+          counts={categoryCounts}
+          onCategoryChange={setOrderCategory}
+          sort={orderSort}
+          onSortChange={setOrderSort}
+          accentColor={MavoraColors.primaryDark}
+          activeBackground="#FCE9E0"
+          activeBorder="#F2C9B8"
+        />
 
         {error ? (
           <View style={styles.errorCard}>
@@ -365,99 +303,59 @@ export default function OrdersScreen() {
             <Text style={styles.loadingText}>Loading your orders…</Text>
           </View>
         ) : visibleOrders.length === 0 && !error ? (
-          olderVisibleOrders.length === 0 ? (
-            <View style={styles.emptyState}>
-              <View style={styles.emptyIcon}>
-                <Ionicons
-                  name={tab === "active" ? "receipt-outline" : "time-outline"}
-                  size={32}
-                  color={MavoraColors.primary}
-                />
-              </View>
-              <Text style={styles.emptyTitle}>
-                {tab === "active" ? "Nothing in progress" : "No past orders yet"}
-              </Text>
-              <Text style={styles.emptyCopy}>
-                {tab === "active"
-                  ? "When you place an order, its updates will show up here."
-                  : "Your completed and cancelled orders will be kept here."}
-              </Text>
-              <Link href="/market" asChild>
-                <Pressable style={styles.browseButton}>
-                  <Text style={styles.browseButtonText}>Explore the marketplace</Text>
-                </Pressable>
-              </Link>
-            </View>
-          ) : (
-            <View style={styles.recentEmptyCard}>
-              <Ionicons name="calendar-outline" size={22} color={MavoraColors.primary} />
-              <Text style={styles.recentEmptyTitle}>No orders in the last 7 days</Text>
-              <Text style={styles.recentEmptyCopy}>
-                Your older orders are kept below under past weeks and months.
-              </Text>
-            </View>
-          )
-        ) : (
-          <View style={styles.orderList}>
-            {visibleOrders.map((order) => (
-              <OrderCard
-                key={order.id}
-                order={order}
-                isMutating={isMutating}
-                confirming={confirmingOrderId === order.id}
-                onRequestCancel={() => setConfirmingOrderId(order.id)}
-                onKeepOrder={() => setConfirmingOrderId(null)}
-                onConfirmCancel={() => void handleCancel(order.id)}
-              />
-            ))}
-          </View>
-        )}
-
-        {olderVisibleOrders.length > 0 ? (
-          <View style={styles.olderSection}>
-            <Pressable
-              accessibilityRole="button"
-              onPress={() => setShowOlder((value) => !value)}
-              style={styles.olderToggle}>
-              <Ionicons name="archive-outline" size={20} color={MavoraColors.secondary} />
-              <View style={styles.olderToggleCopy}>
-                <Text style={styles.olderToggleTitle}>
-                  {showOlder ? "Hide past weeks and months" : "See past weeks and months"}
-                </Text>
-                <Text style={styles.olderToggleCaption}>
-                  {olderVisibleOrders.length}{" "}
-                  {olderVisibleOrders.length === 1 ? "order" : "orders"} older than 1 week
-                </Text>
-              </View>
+          <View style={styles.emptyState}>
+            <View style={styles.emptyIcon}>
               <Ionicons
-                name={showOlder ? "chevron-up" : "chevron-down"}
-                size={18}
-                color={MavoraColors.textSecondary}
+                name={
+                  orderCategory === "completed"
+                    ? "checkmark-done-outline"
+                    : orderCategory === "cancelled"
+                      ? "close-circle-outline"
+                      : "receipt-outline"
+                }
+                size={32}
+                color={MavoraColors.primary}
               />
-            </Pressable>
-
-            {showOlder
-              ? olderGroups.map(([month, groupOrders]) => (
-                  <View key={month} style={styles.olderGroup}>
-                    <Text style={styles.olderMonth}>{month}</Text>
-                    <View style={styles.orderList}>
-                      {groupOrders.map((order) => (
-                        <OrderCard
-                          key={order.id}
-                          order={order}
-                          isMutating={isMutating}
-                          confirming={confirmingOrderId === order.id}
-                          onRequestCancel={() => setConfirmingOrderId(order.id)}
-                          onKeepOrder={() => setConfirmingOrderId(null)}
-                          onConfirmCancel={() => void handleCancel(order.id)}
-                        />
-                      ))}
-                    </View>
-                  </View>
-                ))
-              : null}
+            </View>
+            <Text style={styles.emptyTitle}>
+              {orderCategory === "all"
+                ? "No orders yet"
+                : `No ${ORDER_LIST_CATEGORIES.find((item) => item.key === orderCategory)?.label.toLowerCase() ?? ""} orders`}
+            </Text>
+            <Text style={styles.emptyCopy}>
+              {orderCategory === "all"
+                ? "When you place an order, its updates will show up here."
+                : "Choose another category to see your orders."}
+            </Text>
+            <Link href="/market" asChild>
+              <Pressable style={styles.browseButton}>
+                <Text style={styles.browseButtonText}>Explore the marketplace</Text>
+              </Pressable>
+            </Link>
           </View>
-        ) : null}
+        ) : (
+          <>
+            <Text style={styles.resultCount}>
+              Showing {visibleOrders.length} of {orders.length}{" "}
+              {orders.length === 1 ? "order" : "orders"} ·{" "}
+              {ORDER_LIST_CATEGORIES.find((item) => item.key === orderCategory)?.label} ·{" "}
+              {ORDER_LIST_SORTS.find((item) => item.key === orderSort)?.label}
+            </Text>
+            <View style={styles.orderList}>
+              {visibleOrders.map((order) => (
+                <OrderCard
+                  key={order.id}
+                  order={order}
+                  isMutating={isMutating}
+                  confirming={confirmingOrderId === order.id}
+                  onRequestCancel={() => setConfirmingOrderId(order.id)}
+                  onKeepOrder={() => setConfirmingOrderId(null)}
+                  onConfirmCancel={() => void handleCancel(order.id)}
+                />
+              ))}
+            </View>
+          </>
+        )}
       </ScrollView>
     </View>
   );
@@ -559,6 +457,12 @@ const styles = StyleSheet.create({
   tabCountTextActive: {
     color: MavoraColors.primaryDark,
   },
+  resultCount: {
+    marginBottom: 10,
+    color: MavoraColors.textSecondary,
+    fontSize: 11,
+    fontWeight: "600",
+  },
   orderList: {
     gap: 14,
   },
@@ -574,10 +478,13 @@ const styles = StyleSheet.create({
     flexDirection: "row",
     alignItems: "center",
     justifyContent: "space-between",
+    flexWrap: "wrap",
     gap: 8,
+    rowGap: 8,
   },
   orderHeading: {
     flex: 1,
+    minWidth: 150,
     flexDirection: "row",
     alignItems: "center",
     gap: 10,
@@ -604,6 +511,10 @@ const styles = StyleSheet.create({
     fontSize: 11,
   },
   statusPill: {
+    flexDirection: "row",
+    alignItems: "center",
+    alignSelf: "flex-start",
+    gap: 4,
     paddingHorizontal: 10,
     paddingVertical: 6,
     borderRadius: 12,

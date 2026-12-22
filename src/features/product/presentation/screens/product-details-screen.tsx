@@ -3,13 +3,17 @@ import { useRouter } from "expo-router";
 import { useEffect, useState } from "react";
 import {
   ActivityIndicator,
+  Alert,
   Image,
+  Modal,
   Pressable,
   ScrollView,
   StyleSheet,
   Text,
   View,
 } from "react-native";
+import * as ImagePicker from "expo-image-picker";
+import * as ImageManipulator from "expo-image-manipulator";
 
 import {
   getStoreFontFamily,
@@ -30,6 +34,109 @@ import { useMavoraTheme } from "@/features/shared/presentation/theme/theme-provi
 
 const formatPrice = (price: number) =>
   price.toLocaleString("en-PH", { style: "currency", currency: "PHP" });
+
+// Check if a customer's age has been verified
+async function isCustomerAgeVerified(customerId: string): Promise<boolean> {
+  try {
+    const client = requireSupabase();
+    const { data, error } = await client
+      .from("profiles")
+      .select("age_verified")
+      .eq("id", customerId)
+      .single();
+    if (error) return false;
+    return data?.age_verified === true;
+  } catch {
+    return false;
+  }
+}
+
+// Upload ID photo and verify age
+async function uploadAndVerifyAge(customerId: string): Promise<{ success: boolean; error?: string }> {
+  try {
+    const permissionResult = await ImagePicker.requestMediaLibraryPermissionsAsync();
+    if (!permissionResult.granted) {
+      return { success: false, error: "Media library permission required." };
+    }
+
+    const result = await ImagePicker.launchImageLibraryAsync({
+      mediaTypes: ["images"],
+      allowsEditing: true,
+      quality: 0.85,
+    });
+
+    if (result.canceled || !result.assets?.[0]) {
+      return { success: false, error: "No image selected." };
+    }
+
+    const asset = result.assets[0];
+
+    // Validate ID type - only National ID and Government ID allowed, not School ID
+    const idType = await new Promise<string>((resolve) => {
+      Alert.alert(
+        "ID Type",
+        "What type of ID are you uploading?\n\nNote: Only National ID and Government ID are accepted.\nID must contain birthdate.",
+        [
+          { text: "National ID", onPress: () => resolve("national_id") },
+          { text: "Government ID", onPress: () => resolve("government_id") },
+          { text: "School ID (Not allowed)", onPress: () => resolve("school_id") },
+          { text: "Cancel", onPress: () => resolve(""), style: "cancel" },
+        ],
+      );
+    });
+
+    // Validate: School ID is not allowed
+    if (idType === "school_id" || idType === "") {
+      return { success: false, error: "School ID is not allowed. Please use National ID or Government ID (must contain birthdate)." };
+    }
+
+    // Compress image before uploading to save storage space
+    const compressed = await ImageManipulator.manipulateAsync(
+      asset.uri,
+      [{ resize: { width: 1024 } }],
+      { compress: 0.7, format: ImageManipulator.SaveFormat.JPEG },
+    );
+    const compressedUri = compressed.uri;
+
+    const fileExt = compressedUri.split(".").pop() ?? "jpg";
+    const filePath = `${customerId}/${Date.now()}.${fileExt}`;
+
+    // Upload compressed image to private bucket
+    const response = await fetch(compressedUri);
+    const blob = await response.blob();
+    const client = requireSupabase();
+    const { error: uploadError } = await client.storage
+      .from("age-verification-ids")
+      .upload(filePath, blob, {
+        contentType: "image/jpeg",
+        upsert: false,
+      });
+
+    if (uploadError) {
+      return { success: false, error: uploadError.message };
+    }
+
+    // Call server RPC to verify age (sets age_verified = true)
+    const { data, error: rpcError } = await client.rpc("verify_age_from_id", {
+      p_user_id: customerId,
+    });
+
+    if (rpcError) {
+      return { success: false, error: rpcError.message };
+    }
+
+    // Keep the ID photo in storage for now.
+    // Age extraction from the ID is not yet implemented,
+    // so we retain the photo until that feature is added.
+
+    return { success: true };
+  } catch (err) {
+    return {
+      success: false,
+      error: err instanceof Error ? err.message : "Unknown error",
+    };
+  }
+}
 
 const humanizeKey = (key: string) =>
   key
@@ -59,7 +166,7 @@ const formatDetailValue = (value: unknown): string => {
 
 export function ProductDetailsScreen({ productId }: { productId?: string }) {
   const router = useRouter();
-  const { user } = useAuth();
+  const { user, refreshProfile } = useAuth();
   const { isDark } = useMavoraTheme();
   const { product, isLoading, error, reload } = useProductDetails(productId);
   const {
@@ -109,6 +216,10 @@ export function ProductDetailsScreen({ productId }: { productId?: string }) {
     };
   }, [product?.product?.id]);
   const [isMessageSheetOpen, setIsMessageSheetOpen] = useState(false);
+  const [isVerifyingAge, setIsVerifyingAge] = useState(false);
+  const [pendingBranchId, setPendingBranchId] = useState<string | null>(null);
+  const [showAgeVerificationModal, setShowAgeVerificationModal] = useState(false);
+  const [ageVerificationError, setAgeVerificationError] = useState<string | null>(null);
   const [messagingFeature, setMessagingFeature] = useState<{
     businessId: string;
     enabled: boolean;
@@ -204,6 +315,8 @@ export function ProductDetailsScreen({ productId }: { productId?: string }) {
   const lowestPrice = product.offers.length
     ? Math.min(...product.offers.map((offer) => offer.selling_price))
     : null;
+  const isAgeRestricted = product?.product?.is_age_restricted ?? false;
+  const minimumAge = product?.product?.minimum_age ?? 18;
   const detailEntries = Object.entries(product.details ?? {}).filter(
     ([key, value]) => {
       if (value === null || value === undefined || value === "") return false;
@@ -326,11 +439,29 @@ export function ProductDetailsScreen({ productId }: { productId?: string }) {
     }
   };
 
-  const placeOrderForOffer = (branchId: string) => {
+  const placeOrderForOffer = async (branchId: string) => {
     if (!user) {
       router.push("/sign-in");
       return;
     }
+
+    // Age verification check for age-restricted products
+    if (isAgeRestricted) {
+      let isVerified = false;
+      try {
+        isVerified = await isCustomerAgeVerified(user.id);
+      } catch {
+        isVerified = false;
+      }
+
+      if (!isVerified) {
+        setPendingBranchId(branchId);
+        setAgeVerificationError(null);
+        setShowAgeVerificationModal(true);
+        return;
+      }
+    }
+
     if (product.variants.length > 0 && !selectedVariantId) {
       setCartError("Please choose a size or version.");
       return;
@@ -347,6 +478,45 @@ export function ProductDetailsScreen({ productId }: { productId?: string }) {
     router.push(
       `/checkout/${branchId}?productId=${encodeURIComponent(product.product.id)}&quantity=${quantity}`,
     );
+  };
+
+  const handleAgeVerificationUpload = async () => {
+    if (!user || isVerifyingAge) return;
+    setIsVerifyingAge(true);
+    setAgeVerificationError(null);
+    try {
+      const result = await uploadAndVerifyAge(user.id);
+      if (result.success) {
+        // Refresh the profile so the app knows the user is verified
+        await refreshProfile();
+        setShowAgeVerificationModal(false);
+        // Proceed to checkout after successful verification
+        const branchId = pendingBranchId;
+        if (branchId) {
+          if (product.variants.length > 0 && !selectedVariantId) {
+            setCartError("Please choose a size or version.");
+            return;
+          }
+          const missingGroup = product.optionGroups.find(
+            (group) => group.isRequired && !selectedOptions[group.id]?.length,
+          );
+          if (missingGroup) {
+            setCartError(`Please choose ${missingGroup.name.toLowerCase()}.`);
+            return;
+          }
+          setCartError(null);
+          router.push(
+            `/checkout/${branchId}?productId=${encodeURIComponent(product.product.id)}&quantity=${quantity}`,
+          );
+        }
+      } else {
+        setAgeVerificationError(result.error ?? "Unknown error.");
+      }
+    } catch (err) {
+      setAgeVerificationError(err instanceof Error ? err.message : "Unknown error");
+    } finally {
+      setIsVerifyingAge(false);
+    }
   };
 
   return (
@@ -492,6 +662,21 @@ export function ProductDetailsScreen({ productId }: { productId?: string }) {
                       { color: storeTheme.accent, fontFamily: storeFont },
                     ]}>
                     {secondBadge}
+                  </Text>
+                </View>
+              ) : null}
+              {isAgeRestricted ? (
+                <View
+                  style={[
+                    styles.typeBadge,
+                    { backgroundColor: "#FEE2E2" },
+                  ]}>
+                  <Text
+                    style={[
+                      styles.typeBadgeText,
+                      { color: "#DC2626", fontFamily: storeFont },
+                    ]}>
+                    {minimumAge}+ Required
                   </Text>
                 </View>
               ) : null}
@@ -996,23 +1181,30 @@ export function ProductDetailsScreen({ productId }: { productId?: string }) {
                       </Pressable>
                       <Pressable
                         accessibilityRole="button"
-                        disabled={!hasStock || isAddingToCart}
+                        disabled={!hasStock || isAddingToCart || isVerifyingAge}
                         onPress={() => placeOrderForOffer(offer.branch_id)}
                         style={({ pressed }) => [
                           styles.placeOrderButton,
-                          (!hasStock || isAddingToCart) &&
+                          (!hasStock || isAddingToCart || isVerifyingAge) &&
                             styles.addToCartDisabled,
                           pressed &&
                             hasStock &&
                             !isAddingToCart &&
+                            !isVerifyingAge &&
                             styles.pressed,
                         ]}>
-                        <Ionicons
-                          name="arrow-forward"
-                          size={17}
-                          color="#FFFFFF"
-                        />
-                        <Text style={[styles.addToCartText, { fontFamily: storeFont }]}>Place order</Text>
+                        {isVerifyingAge ? (
+                          <ActivityIndicator size="small" color="#FFFFFF" />
+                        ) : (
+                          <>
+                            <Ionicons
+                              name="arrow-forward"
+                              size={17}
+                              color="#FFFFFF"
+                            />
+                            <Text style={[styles.addToCartText, { fontFamily: storeFont }]}>Place order</Text>
+                          </>
+                        )}
                       </Pressable>
                     </View>
                   </View>
@@ -1156,6 +1348,64 @@ export function ProductDetailsScreen({ productId }: { productId?: string }) {
           onRequireSignIn={() => router.push("/sign-in")}
         />
       ) : null}
+
+      {/* Age Verification Modal */}
+      <Modal
+        visible={showAgeVerificationModal}
+        transparent
+        animationType="fade"
+        onRequestClose={() => {
+          if (!isVerifyingAge) setShowAgeVerificationModal(false);
+        }}
+        accessibilityViewIsModal>
+        <View style={styles.ageModalBackdrop}>
+          <View style={styles.ageModalCard}>
+            <View style={styles.ageModalIcon}>
+              <Ionicons name="shield-checkmark-outline" size={32} color={MavoraColors.primary} />
+            </View>
+            <Text style={styles.ageModalTitle}>Age verification required</Text>
+            <Text style={styles.ageModalText}>
+              This product requires the buyer to be 18 years or older. Please upload a government ID to verify your age.
+            </Text>
+            {ageVerificationError ? (
+              <Text style={styles.ageModalError}>{ageVerificationError}</Text>
+            ) : null}
+            <View style={styles.ageModalActions}>
+              <Pressable
+                accessibilityRole="button"
+                disabled={isVerifyingAge}
+                onPress={() => {
+                  if (!isVerifyingAge) setShowAgeVerificationModal(false);
+                }}
+                style={({ pressed }) => [
+                  styles.ageModalCancelButton,
+                  isVerifyingAge && styles.ageModalDisabled,
+                  pressed && !isVerifyingAge && styles.pressed,
+                ]}>
+                <Text style={styles.ageModalCancelText}>Cancel</Text>
+              </Pressable>
+              <Pressable
+                accessibilityRole="button"
+                disabled={isVerifyingAge}
+                onPress={() => void handleAgeVerificationUpload()}
+                style={({ pressed }) => [
+                  styles.ageModalUploadButton,
+                  isVerifyingAge && styles.ageModalDisabled,
+                  pressed && !isVerifyingAge && styles.pressed,
+                ]}>
+                {isVerifyingAge ? (
+                  <ActivityIndicator size="small" color="#FFFFFF" />
+                ) : (
+                  <>
+                    <Ionicons name="cloud-upload-outline" size={18} color="#FFFFFF" />
+                    <Text style={styles.ageModalUploadText}>Upload ID</Text>
+                  </>
+                )}
+              </Pressable>
+            </View>
+          </View>
+        </View>
+      </Modal>
     </View>
   );
 }
@@ -1788,4 +2038,92 @@ const styles = StyleSheet.create({
     padding: 24,
   },
   stateText: { color: MavoraColors.textSecondary, fontSize: 14 },
+  ageModalBackdrop: {
+    flex: 1,
+    justifyContent: "center",
+    alignItems: "center",
+    backgroundColor: "rgba(0,0,0,0.5)",
+    padding: 20,
+  },
+  ageModalCard: {
+    width: "100%",
+    maxWidth: 360,
+    backgroundColor: "#FFFFFF",
+    borderRadius: 24,
+    padding: 28,
+    alignItems: "center",
+    shadowColor: "#000",
+    shadowOffset: { width: 0, height: 4 },
+    shadowOpacity: 0.15,
+    shadowRadius: 12,
+    elevation: 8,
+  },
+  ageModalIcon: {
+    width: 64,
+    height: 64,
+    borderRadius: 16,
+    alignItems: "center",
+    justifyContent: "center",
+    marginBottom: 16,
+    backgroundColor: "#FDF0EA",
+  },
+  ageModalTitle: {
+    color: MavoraColors.textPrimary,
+    fontSize: 20,
+    fontWeight: "800",
+    marginBottom: 8,
+    textAlign: "center",
+  },
+  ageModalText: {
+    color: MavoraColors.textSecondary,
+    fontSize: 14,
+    textAlign: "center",
+    marginBottom: 20,
+    lineHeight: 20,
+  },
+  ageModalError: {
+    color: MavoraColors.danger,
+    fontSize: 13,
+    textAlign: "center",
+    marginBottom: 16,
+    maxWidth: 300,
+  },
+  ageModalActions: {
+    flexDirection: "row",
+    gap: 12,
+    width: "100%",
+  },
+  ageModalCancelButton: {
+    flex: 1,
+    minHeight: 44,
+    borderRadius: 12,
+    borderWidth: 1,
+    borderColor: MavoraColors.divider,
+    backgroundColor: MavoraColors.surface,
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  ageModalCancelText: {
+    color: MavoraColors.textPrimary,
+    fontSize: 14,
+    fontWeight: "700",
+  },
+  ageModalUploadButton: {
+    flex: 1,
+    minHeight: 44,
+    borderRadius: 12,
+    backgroundColor: MavoraColors.primary,
+    alignItems: "center",
+    justifyContent: "center",
+    flexDirection: "row",
+    gap: 8,
+  },
+  ageModalUploadText: {
+    color: "#FFFFFF",
+    fontSize: 14,
+    fontWeight: "700",
+  },
+  ageModalDisabled: {
+    opacity: 0.5,
+  },
 });

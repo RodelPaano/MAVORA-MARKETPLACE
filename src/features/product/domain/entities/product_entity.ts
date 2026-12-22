@@ -45,6 +45,8 @@ export type ProductEntity = {
   image_url: string | null;
   media: ProductMediaEntity[];
   businesses: ProductBusinessEntity | null;
+  is_age_restricted: boolean;
+  minimum_age: number;
 };
 
 export type ProductBranchOfferEntity = {

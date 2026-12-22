@@ -33,6 +33,8 @@ export interface ProductItem {
     store_theme?: string | null;
     store_font?: string | null;
   } | null;
+  is_age_restricted?: boolean;
+  minimum_age?: number;
 }
 
 interface ProductCardProps {
@@ -98,6 +100,13 @@ export const ProductCard = ({
             accentColor={storeTheme.accent}
             mutedColor={storeTheme.muted}
           />
+          {product.is_age_restricted ? (
+            <View style={styles.ageBadge}>
+              <Text style={styles.ageBadgeText}>
+                {product.minimum_age ?? 18}+
+              </Text>
+            </View>
+          ) : null}
         </View>
 
         {/* Product Info Section */}
@@ -246,4 +255,19 @@ const styles = StyleSheet.create({
     flexShrink: 1,
   },
   businessTextCompact: { fontSize: 10 },
+  ageBadge: {
+    position: "absolute",
+    top: 8,
+    left: 8,
+    backgroundColor: "#FEE2E2",
+    borderRadius: 4,
+    paddingHorizontal: 4,
+    paddingVertical: 2,
+    zIndex: 1,
+  },
+  ageBadgeText: {
+    color: "#DC2626",
+    fontSize: 9,
+    fontWeight: "700",
+  },
 });

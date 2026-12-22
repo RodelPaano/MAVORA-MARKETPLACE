@@ -37,7 +37,7 @@ export class SupabaseBusinessDataSource implements BusinessDataSource {
     try {
       if (!isUuid(businessId)) {
         throw ValidationError(
-          'This sample store is not connected to a Supabase record. Open a live store from the marketplace.',
+          'This store link is not valid. Open a store from the marketplace.',
         );
       }
 

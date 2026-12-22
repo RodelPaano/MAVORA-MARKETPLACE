@@ -15,6 +15,15 @@ import {
 } from "@/features/orders/domain/usecases/customer-order-usecases";
 
 export type { CustomerOrder, CustomerOrderDetail } from "@/features/orders/data/models/customer-order.model";
+export {
+  ORDER_LIST_CATEGORIES,
+  ORDER_LIST_SORTS,
+  countOrdersByCategory,
+  filterAndSortOrderList,
+  orderListCategory,
+  type OrderListCategory,
+  type OrderListSort,
+} from "@/features/orders/domain/usecases/order-list";
 
 const repository = new CustomerOrdersRepositoryImpl(new CustomerOrdersDataSource());
 const fetchOrders = new FetchCustomerOrdersUseCase(repository);

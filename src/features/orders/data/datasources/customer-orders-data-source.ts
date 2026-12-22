@@ -35,7 +35,7 @@ export class CustomerOrdersDataSource implements ICustomerOrdersDataSource {
         )
         .eq("customer_id", customerId)
         .order("created_at", { ascending: false })
-        .limit(100);
+        .limit(500);
 
       if (error) throw error;
       return ((data ?? []) as CustomerOrderRecord[]).map((record) => ({
