@@ -57,5 +57,10 @@
     "web": "node ./scripts/start-expo.js --web",
     "lint": "expo lint"
   },
-  "private": true
+  "private": true,
+  "overrides": {
+    "css-what": "8.1.0",
+    "minimatch": "11.0.21",
+    "plist": "6.0.1"
+  }
 }
