@@ -32,24 +32,32 @@ export default function SellerCustomersScreen() {
   const [isLoading, setIsLoading] = useState(Boolean(user?.id));
   const [error, setError] = useState<string | null>(null);
 
+  const userId = user?.id;
+
   const load = useCallback(async () => {
-    if (!user?.id) {
+    if (!userId) {
       setIsLoading(false);
       return;
     }
     setIsLoading(true);
     setError(null);
     try {
-      setCustomers(await fetchSellerCustomers(user.id));
+      setCustomers(await fetchSellerCustomers(userId));
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : "Unable to load your customers.");
     } finally {
       setIsLoading(false);
     }
-  }, [user?.id]);
+  }, [userId]);
 
   useEffect(() => {
-    void load();
+    let active = true;
+    void Promise.resolve().then(() => {
+      if (active) return load();
+    });
+    return () => {
+      active = false;
+    };
   }, [load]);
 
   return (

@@ -1,18 +1,19 @@
 /** One plan a seller can move to. */
-export type RenewalPlanModel = {
+export type SellerRenewalPlanModel = {
   id: string;
   name: string;
   description: string | null;
   monthlyPrice: number;
   trialDays: number;
   features: string[];
+  businessLimit: number | null;
   branchLimit: number | null;
   staffLimit: number | null;
   productLimit: number | null;
   productImageLimit: number | null;
 };
 
-export type RenewalContextModel = {
+export type SellerRenewalContextModel = {
   businessId: string;
   businessName: string;
   currentPlanId: string | null;
@@ -28,5 +29,7 @@ export type RenewalContextModel = {
   } | null;
 };
 
+export type RenewalPlanModel = SellerRenewalPlanModel;
+export type RenewalContextModel = SellerRenewalContextModel;
 export type RenewalPlan = RenewalPlanModel;
 export type RenewalContext = RenewalContextModel;

@@ -12,6 +12,7 @@ import {
 } from "react-native";
 
 import { MavoraColors } from "@/constants/theme";
+import { orderStatusLabel } from "@/core/constants/status";
 import { useAuth } from "@/features/auth/presentation/providers/auth-provider";
 import {
   fetchSellerOrders,
@@ -128,7 +129,7 @@ export function SellerOrdersScreen() {
               <View style={styles.orderBottom}>
                 <Text style={styles.orderMeta}>
                   {order.fulfillment_type === "delivery" ? "Delivery" : "Pickup"} ·{" "}
-                  {order.status.replace(/_/g, " ")}
+                  {orderStatusLabel(order.status)}
                 </Text>
                 <Text style={styles.orderTotal}>{formatPrice(order.total)}</Text>
               </View>

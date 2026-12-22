@@ -5,6 +5,7 @@ import { useLocalSearchParams, useRouter } from "expo-router";
 import { useEffect, useRef, useState } from "react";
 import {
   ActivityIndicator,
+  Alert,
   Image,
   Pressable,
   ScrollView,
@@ -40,6 +41,9 @@ const formatPrice = (value: number | string) =>
 
 const EMPTY_CART_ITEMS: CheckoutDetails["cart"]["cartItems"] = [];
 
+const isDuplicateOrderMessage = (message: string) =>
+  /duplicate order|already placed|already been placed/i.test(message);
+
 export default function CheckoutScreen() {
   const router = useRouter();
   const params = useLocalSearchParams<{
@@ -66,6 +70,8 @@ export default function CheckoutScreen() {
   const [isLoading, setIsLoading] = useState(Boolean(userId));
   const [isPlacingOrder, setIsPlacingOrder] = useState(false);
   const clientOrderKeyRef = useRef<string | null>(null);
+  const isPlacingOrderRef = useRef(false);
+  const hasPlacedOrderRef = useRef(false);
   const [isGettingLocation, setIsGettingLocation] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [fulfillment, setFulfillment] = useState<Fulfillment>("pickup");
@@ -240,6 +246,20 @@ export default function CheckoutScreen() {
       setError("Sign in to place your order.");
       return;
     }
+    if (hasPlacedOrderRef.current) {
+      Alert.alert(
+        "Order already placed",
+        "You already placed this order. Open My Orders to check it. Please do not place it again.",
+      );
+      return;
+    }
+    if (isPlacingOrderRef.current) {
+      Alert.alert(
+        "Order already in progress",
+        "Please wait for the current order to finish. Do not tap Place order again.",
+      );
+      return;
+    }
     if (!checkoutAvailable) {
       setError("Remove unavailable items or reduce quantities before checkout.");
       return;
@@ -275,9 +295,13 @@ export default function CheckoutScreen() {
       return;
     }
 
+    isPlacingOrderRef.current = true;
     setIsPlacingOrder(true);
     setError(null);
     let receiptPath: string | null = null;
+    if (!clientOrderKeyRef.current) {
+      clientOrderKeyRef.current = Crypto.randomUUID();
+    }
     try {
       if (paymentChoice === "ewallet" && receiptAsset) {
         receiptPath = await imageUploadService.uploadCustomerPaymentReceipt(
@@ -288,10 +312,7 @@ export default function CheckoutScreen() {
         );
       }
 
-      if (!clientOrderKeyRef.current) {
-        clientOrderKeyRef.current = Crypto.randomUUID();
-      }
-      await placeCustomerOrder({
+      const orderId = await placeCustomerOrder({
         clientOrderKey: clientOrderKeyRef.current,
         customerId: user.id,
         branchId: details.branch.id,
@@ -321,7 +342,8 @@ export default function CheckoutScreen() {
       });
 
       clientOrderKeyRef.current = null;
-      router.replace("/orders");
+      hasPlacedOrderRef.current = true;
+      router.replace({ pathname: "/order-placed/[orderId]", params: { orderId } });
     } catch (cause) {
       if (receiptPath) {
         try {
@@ -336,8 +358,18 @@ export default function CheckoutScreen() {
           });
         }
       }
-      setError(cause instanceof Error ? cause.message : "Unable to place your order.");
+      const message =
+        cause instanceof Error ? cause.message : "Unable to place your order.";
+      if (isDuplicateOrderMessage(message)) {
+        hasPlacedOrderRef.current = true;
+        Alert.alert(
+          "Order already placed",
+          "You already placed this order. Open My Orders to check it instead of ordering again.",
+        );
+      }
+      setError(message);
     } finally {
+      isPlacingOrderRef.current = false;
       setIsPlacingOrder(false);
     }
   };

@@ -5,8 +5,14 @@ import { NavBar } from "@/components/NavBar";
 import { useAuth } from "@/features/auth/presentation/providers/auth-provider";
 
 function getActiveTab(pathname: string) {
+  if (pathname === "/favorites") return "Favorites";
   if (pathname === "/cart" || pathname.startsWith("/checkout/")) return "Cart";
-  if (pathname === "/orders" || pathname.startsWith("/order/")) return "Orders";
+  if (
+    pathname === "/orders" ||
+    pathname.startsWith("/order/") ||
+    pathname.startsWith("/order-placed/")
+  )
+    return "Orders";
   if (pathname === "/addresses") return "Profile";
   if (pathname === "/messages" || pathname.startsWith("/messages/")) return "Messages";
   if (pathname === "/profile" || pathname === "/account-security") return "Profile";

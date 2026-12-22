@@ -7,11 +7,14 @@ import type {
   SellerCategory,
   SellerProduct,
   SellerProductImage,
+  SellerProductOptionGroup,
   SellerProductVariant,
+  SellerProductVideo,
   StoreCustomization,
 } from "@/features/seller/data/models/seller-management.model";
 import type {
   SellerBranchInput,
+  SellerOptionGroupInput,
   SellerProductInput,
   SellerVariantInput,
   StoreCustomizationInput,
@@ -25,11 +28,15 @@ export type {
   SellerProduct,
   SellerProductImage,
   SellerProductBranchOffer,
+  SellerProductOptionGroup,
   SellerProductVariant,
+  SellerProductVideo,
   StoreCustomization,
 } from "@/features/seller/data/models/seller-management.model";
 export type {
   SellerBranchInput,
+  SellerOptionGroupInput,
+  SellerOptionValueInput,
   SellerProductInput,
   SellerVariantInput,
   StoreCustomizationInput,
@@ -39,6 +46,7 @@ type BusinessRecord = {
   id: string;
   owner_id: string;
   business_name: string;
+  business_type: string | null;
   status: string;
   cod_enabled: boolean;
   delivery_enabled: boolean;
@@ -62,6 +70,15 @@ type BranchRecord = {
   is_main: boolean;
 };
 
+type ProductVideoRecord = {
+  storage_path: string;
+  mime_type: string;
+  duration_seconds: number | string;
+  size_bytes: number | string;
+  width: number | null;
+  height: number | null;
+};
+
 type ProductRecord = {
   id: string;
   business_id: string;
@@ -70,6 +87,7 @@ type ProductRecord = {
   category_id: string | null;
   status: SellerProduct["status"];
   details: Record<string, unknown> | null;
+  product_videos: ProductVideoRecord | ProductVideoRecord[] | null;
   product_images:
     | {
         id: string;
@@ -90,15 +108,30 @@ type ProductRecord = {
 
 type RawVariantRow = { id: string; variant_name: string; price: number | string };
 type RawBranchVariantRow = { variant_id: string; price: number | string; stock_qty: number };
+type RawOptionValueRow = {
+  id: string;
+  value_name: string;
+  price_adjustment: number | string;
+  sort_order: number;
+};
+type RawOptionGroupRow = {
+  id: string;
+  group_name: string;
+  is_required: boolean;
+  allow_multiple: boolean;
+  sort_order: number;
+  product_option_values: RawOptionValueRow[] | null;
+};
 
 const SELLER_PRODUCT_SELECT =
-  "id, business_id, name, description, category_id, status, details, product_images(id, storage_path, is_primary, sort_order), branch_products(branch_id, selling_price, stock, is_available)";
+  "id, business_id, name, description, category_id, status, details, product_images(id, storage_path, is_primary, sort_order), product_videos(storage_path, mime_type, duration_seconds, size_bytes, width, height), branch_products(branch_id, selling_price, stock, is_available)";
 
 function mapBusiness(record: BusinessRecord): SellerBusiness {
   return {
     id: record.id,
     ownerId: record.owner_id,
     name: record.business_name,
+    businessType: record.business_type,
     status: record.status,
     codEnabled: record.cod_enabled,
     deliveryEnabled: record.delivery_enabled,
@@ -145,6 +178,19 @@ function mapProduct(record: ProductRecord): SellerProduct {
           Number(right.isPrimary) - Number(left.isPrimary) ||
           left.sortOrder - right.sortOrder,
       ),
+    video: (() => {
+      const rawVideos = record.product_videos;
+      const video = Array.isArray(rawVideos) ? rawVideos[0] ?? null : rawVideos ?? null;
+      if (!video) return null;
+      return {
+        storagePath: video.storage_path,
+        mimeType: video.mime_type,
+        durationSeconds: Number(video.duration_seconds),
+        sizeBytes: Number(video.size_bytes),
+        width: video.width,
+        height: video.height,
+      };
+    })(),
     branchOffers: (record.branch_products ?? []).map((offer) => ({
       branchId: offer.branch_id,
       sellingPrice: offer.selling_price,
@@ -220,13 +266,14 @@ export class SellerManagementDataSource implements ISellerManagementDataSource {
       const [ownedResult, membershipResult] = await Promise.all([
         client
           .from(AppTables.businesses)
-          .select("id, owner_id, business_name, status, cod_enabled, delivery_enabled, created_at")
+          .select("id, owner_id, business_name, business_type, status, cod_enabled, delivery_enabled, created_at")
           .eq("owner_id", profileId)
           .order("created_at", { ascending: true }),
         client
           .from(AppTables.businessMembers)
           .select("business_id")
-          .eq("profile_id", profileId),
+          .eq("profile_id", profileId)
+          .eq("status", "active"),
       ]);
 
       if (ownedResult.error) throw ownedResult.error;
@@ -242,7 +289,7 @@ export class SellerManagementDataSource implements ISellerManagementDataSource {
       if (memberBusinessIds.length) {
         const { data, error } = await client
           .from(AppTables.businesses)
-          .select("id, owner_id, business_name, status, cod_enabled, delivery_enabled, created_at")
+          .select("id, owner_id, business_name, business_type, status, cod_enabled, delivery_enabled, created_at")
           .in("id", memberBusinessIds)
           .order("created_at", { ascending: true });
         if (error) throw error;
@@ -277,6 +324,7 @@ export class SellerManagementDataSource implements ISellerManagementDataSource {
     try {
       const { data, error } = await guardedRpc(AppRpc.createBusinessBranch, {
         p_business_id: input.businessId,
+        p_branch_type: input.branchType?.trim() || null,
         p_branch_name: input.name.trim(),
         p_address: input.address.trim() || null,
         p_barangay: input.barangay.trim() || null,
@@ -400,6 +448,86 @@ export class SellerManagementDataSource implements ISellerManagementDataSource {
         })),
       );
       if (branchError) throw branchError;
+    } catch (error) {
+      throw mapError(error);
+    }
+  }
+
+  async fetchProductOptionGroups(
+    productId: string,
+  ): Promise<SellerProductOptionGroup[]> {
+    try {
+      const { data, error } = await requireSupabase()
+        .from("product_option_groups")
+        .select(
+          "id, group_name, is_required, allow_multiple, sort_order, product_option_values(id, value_name, price_adjustment, sort_order)",
+        )
+        .eq("product_id", productId)
+        .order("sort_order", { ascending: true });
+      if (error) throw error;
+
+      return ((data ?? []) as RawOptionGroupRow[])
+        .sort((left, right) => left.sort_order - right.sort_order)
+        .map((group) => ({
+          id: group.id,
+          name: group.group_name,
+          isRequired: group.is_required,
+          allowMultiple: group.allow_multiple,
+          values: [...(group.product_option_values ?? [])]
+            .sort((left, right) => left.sort_order - right.sort_order)
+            .map((value) => ({
+              id: value.id,
+              name: value.value_name,
+              priceAdjustment: Number(value.price_adjustment),
+            })),
+        }));
+    } catch (error) {
+      throw mapError(error);
+    }
+  }
+
+  async saveProductOptionGroups(
+    productId: string,
+    groups: SellerOptionGroupInput[],
+  ): Promise<void> {
+    try {
+      const client = requireSupabase();
+      const { error: deleteError } = await client
+        .from("product_option_groups")
+        .delete()
+        .eq("product_id", productId);
+      if (deleteError) throw deleteError;
+
+      for (const [groupIndex, group] of groups.entries()) {
+        const { data: groupRow, error: groupError } = await client
+          .from("product_option_groups")
+          .insert({
+            product_id: productId,
+            group_name: group.name.trim(),
+            is_required: group.isRequired,
+            allow_multiple: group.allowMultiple,
+            sort_order: groupIndex,
+          })
+          .select("id")
+          .single();
+        if (groupError) throw groupError;
+        if (!groupRow) throw new Error("The option group ID was not returned by the server.");
+
+        if (group.values.length) {
+          const { error: valuesError } = await client
+            .from("product_option_values")
+            .insert(
+              group.values.map((value, valueIndex) => ({
+                group_id: groupRow.id,
+                value_name: value.name.trim(),
+                // Flavors and other choices do not change the selling price.
+                price_adjustment: 0,
+                sort_order: valueIndex,
+              })),
+            );
+          if (valuesError) throw valuesError;
+        }
+      }
     } catch (error) {
       throw mapError(error);
     }
@@ -553,6 +681,43 @@ export class SellerManagementDataSource implements ISellerManagementDataSource {
       throw mapError(error);
     }
   }
+
+  async saveProductVideo(input: {
+    productId: string;
+    storagePath: string;
+    mimeType: string;
+    durationSeconds: number;
+    sizeBytes: number;
+    width: number | null;
+    height: number | null;
+  }): Promise<void> {
+    try {
+      const { error } = await guardedRpc(AppRpc.upsertProductVideo, {
+        p_product_id: input.productId,
+        p_storage_path: input.storagePath,
+        p_mime_type: input.mimeType,
+        p_duration_seconds: input.durationSeconds,
+        p_size_bytes: input.sizeBytes,
+        p_width: input.width,
+        p_height: input.height,
+      });
+      if (error) throw error;
+    } catch (error) {
+      throw mapError(error);
+    }
+  }
+
+  async deleteProductVideoRecord(productId: string): Promise<string | null> {
+    try {
+      const { data, error } = await guardedRpc(AppRpc.deleteProductVideo, {
+        p_product_id: productId,
+      });
+      if (error) throw error;
+      return typeof data === "string" ? data : null;
+    } catch (error) {
+      throw mapError(error);
+    }
+  }
 }
 
 const dataSource = new SellerManagementDataSource();
@@ -631,6 +796,31 @@ export async function saveSellerProductVariants(
   await dataSource.saveProductVariants(productId, branchId, variants);
 }
 
+/** Flavors, colors, and other choices the customer picks on the product page. */
+export async function fetchSellerProductOptionGroups(
+  productId: string,
+): Promise<SellerProductOptionGroup[]> {
+  return dataSource.fetchProductOptionGroups(productId);
+}
+
+export async function saveSellerProductOptionGroups(
+  productId: string,
+  groups: SellerOptionGroupInput[],
+): Promise<void> {
+  for (const group of groups) {
+    if (!group.name.trim()) throw new Error("Give every option group a name.");
+    if (!group.values.length) {
+      throw new Error(`Add at least one choice for ${group.name.trim()}.`);
+    }
+    for (const value of group.values) {
+      if (!value.name.trim()) {
+        throw new Error(`Give every choice in ${group.name.trim()} a name.`);
+      }
+    }
+  }
+  await dataSource.saveProductOptionGroups(productId, groups);
+}
+
 /** Saves the free-form product facts shown on the product page. */
 export async function saveSellerProductDetails(
   productId: string,
@@ -689,6 +879,24 @@ export async function deleteSellerProductImageRecord(
   imageId: string,
 ): Promise<string> {
   return dataSource.deleteProductImageRecord(productId, imageId);
+}
+
+export async function saveSellerProductVideo(input: {
+  productId: string;
+  storagePath: string;
+  mimeType: string;
+  durationSeconds: number;
+  sizeBytes: number;
+  width: number | null;
+  height: number | null;
+}): Promise<void> {
+  await dataSource.saveProductVideo(input);
+}
+
+export async function deleteSellerProductVideoRecord(
+  productId: string,
+): Promise<string | null> {
+  return dataSource.deleteProductVideoRecord(productId);
 }
 
 export async function fetchStoreCustomization(

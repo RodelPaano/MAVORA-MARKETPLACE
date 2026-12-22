@@ -4,6 +4,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import type { ComponentRef } from "react";
 import {
   ActivityIndicator,
+  Alert,
   KeyboardAvoidingView,
   Platform,
   Pressable,
@@ -14,10 +15,14 @@ import {
   View,
 } from "react-native";
 
+import "@/constants/theme";
 import {
   fetchConversationMessages,
+  markConversationArchive,
+  markConversationDelete,
   markConversationRead,
   sendConversationMessage,
+  toggleMessageDelete,
   type ConversationMessage,
 } from "@/features/messaging/presentation/controllers/messages.controller";
 import { realtimeMessagingService } from "@/core/services/realtime-messaging-service";
@@ -58,6 +63,8 @@ export function ConversationThread({
   const [isSending, setIsSending] = useState(false);
   const [draft, setDraft] = useState("");
   const [error, setError] = useState<string | null>(null);
+  const [messageMenuId, setMessageMenuId] = useState<string | null>(null);
+  const [isUpdatingMessage, setIsUpdatingMessage] = useState(false);
 
   const scrollRef = useRef<ComponentRef<typeof ScrollView>>(null);
   const unsubscribeRef = useRef<() => void>(() => {});
@@ -143,6 +150,60 @@ export function ConversationThread({
     };
   }, [conversationId, load, markThreadRead]);
 
+  const deleteMessage = async (messageId: string) => {
+    if (isUpdatingMessage) return;
+    setIsUpdatingMessage(true);
+    setError(null);
+    try {
+      await toggleMessageDelete(conversationId, messageId);
+      setMessageMenuId(null);
+      await load();
+    } catch {
+      setError("Unable to delete this message. Please try again.");
+    } finally {
+      setIsUpdatingMessage(false);
+    }
+  };
+
+  const archiveConversation = async () => {
+    try {
+      await markConversationArchive(conversationId);
+      onBack();
+    } catch {
+      setError("Unable to archive this conversation.");
+    }
+  };
+
+  const deleteConversation = async () => {
+    try {
+      await markConversationDelete(conversationId);
+      onBack();
+    } catch {
+      setError("Unable to delete this conversation.");
+    }
+  };
+
+  const confirmDeleteConversation = () => {
+    const message = "This will remove this conversation from your inbox.";
+    if (Platform.OS === "web" && typeof globalThis.confirm === "function") {
+      if (globalThis.confirm(message)) void deleteConversation();
+      return;
+    }
+    Alert.alert(
+      "Delete conversation",
+      message,
+      [
+        { text: "Cancel", style: "cancel" },
+        {
+          text: "Delete",
+          style: "destructive",
+          onPress: () => void deleteConversation(),
+        },
+      ],
+      { cancelable: true },
+    );
+  };
+
   const send = async () => {
     const messageContent = draft.trim();
 
@@ -172,6 +233,8 @@ export function ConversationThread({
 
   const renderMessage = (message: ConversationMessage) => {
     const isOwnMessage = message.senderId === viewerId;
+    const isDeleted = message.status === "deleted";
+    const menuOpen = messageMenuId === message.id;
 
     return (
       <View
@@ -180,41 +243,91 @@ export function ConversationThread({
           styles.bubbleRow,
           isOwnMessage ? styles.ownBubbleRow : styles.otherBubbleRow,
         ]}>
-        <View
-          style={[
-            styles.bubble,
-            isOwnMessage ? styles.ownBubble : styles.otherBubble,
-          ]}>
-          <Text
+        <View style={styles.bubbleColumn}>
+          <Pressable
+            delayLongPress={350}
+            onLongPress={() => {
+              if (isOwnMessage && !isDeleted) {
+                setMessageMenuId(message.id);
+              }
+            }}
             style={[
-              styles.bubbleText,
-              isOwnMessage ? styles.ownBubbleText : styles.otherBubbleText,
+              styles.bubble,
+              isOwnMessage ? styles.ownBubble : styles.otherBubble,
             ]}>
-            {message.content}
-          </Text>
-
-          <View style={styles.bubbleFooter}>
             <Text
               style={[
-                styles.bubbleTime,
-                isOwnMessage ? styles.ownBubbleTime : styles.otherBubbleTime,
+                styles.bubbleText,
+                isDeleted
+                  ? styles.deletedBubbleText
+                  : isOwnMessage
+                    ? styles.ownBubbleText
+                    : styles.otherBubbleText,
               ]}>
-              {formatTime(message.createdAt)}
+              {isDeleted ? "This message was deleted." : message.content}
             </Text>
 
-            {isOwnMessage ? (
-              <Text
-                accessibilityLabel={message.status === "read" ? "Seen" : "Sent"}
-                style={[
-                  styles.messageStatus,
-                  message.status === "read"
-                    ? styles.seenStatus
-                    : styles.sentStatus,
-                ]}>
-                {message.status === "read" ? "Seen" : "Sent"}
-              </Text>
+            {!isDeleted ? (
+              <View style={styles.bubbleFooter}>
+                <Text
+                  style={[
+                    styles.bubbleTime,
+                    isOwnMessage ? styles.ownBubbleTime : styles.otherBubbleTime,
+                  ]}>
+                  {formatTime(message.createdAt)}
+                </Text>
+
+                {isOwnMessage ? (
+                  <Text
+                    accessibilityLabel={message.status === "read" ? "Seen" : "Sent"}
+                    style={[
+                      styles.messageStatus,
+                      message.status === "read"
+                        ? styles.seenStatus
+                        : styles.sentStatus,
+                    ]}>
+                    {message.status === "read" ? "Seen" : "Sent"}
+                  </Text>
+                ) : null}
+
+                {isOwnMessage ? (
+                  <Pressable
+                    accessibilityRole="button"
+                    accessibilityLabel="Message actions"
+                    hitSlop={8}
+                    onPress={() =>
+                      setMessageMenuId((current) => (current === message.id ? null : message.id))
+                    }
+                    style={styles.messageMenuButton}>
+                    <Ionicons
+                      name="ellipsis-horizontal"
+                      size={13}
+                      color={isOwnMessage ? "#FFFFFF" : "#252525"}
+                    />
+                  </Pressable>
+                ) : null}
+              </View>
             ) : null}
-          </View>
+          </Pressable>
+
+          {menuOpen && isOwnMessage && !isDeleted ? (
+            <View style={styles.messageActions}>
+              <Pressable
+                accessibilityRole="button"
+                disabled={isUpdatingMessage}
+                onPress={() => void deleteMessage(message.id)}
+                style={styles.messageActionDelete}>
+                <Ionicons name="trash-outline" size={13} color="#D1453B" />
+                <Text style={styles.messageActionDeleteText}>Delete message</Text>
+              </Pressable>
+              <Pressable
+                accessibilityRole="button"
+                onPress={() => setMessageMenuId(null)}
+                style={styles.messageActionCancel}>
+                <Text style={styles.messageActionCancelText}>Cancel</Text>
+              </Pressable>
+            </View>
+          ) : null}
         </View>
       </View>
     );
@@ -245,6 +358,23 @@ export function ConversationThread({
                   : "Conversation")}
           </Text>
         </View>
+
+        <Pressable
+          accessibilityRole="button"
+          accessibilityLabel="Archive conversation"
+          hitSlop={10}
+          onPress={() => void archiveConversation()}
+          style={styles.headerAction}>
+          <Ionicons name="archive-outline" size={19} color="#252525" />
+        </Pressable>
+        <Pressable
+          accessibilityRole="button"
+          accessibilityLabel="Delete conversation"
+          hitSlop={10}
+          onPress={confirmDeleteConversation}
+          style={styles.headerAction}>
+          <Ionicons name="trash-outline" size={19} color="#D1453B" />
+        </Pressable>
       </View>
 
       {error ? (
@@ -337,6 +467,14 @@ const styles = StyleSheet.create({
   headerCopy: {
     flex: 1,
   },
+  headerAction: {
+    width: 36,
+    height: 36,
+    alignItems: "center",
+    justifyContent: "center",
+    borderRadius: 18,
+    backgroundColor: "#F3F5F5",
+  },
   headerTitle: {
     color: "#252525",
     fontSize: 15,
@@ -365,9 +503,12 @@ const styles = StyleSheet.create({
   otherBubbleRow: {
     justifyContent: "flex-start",
   },
-  bubble: {
+  bubbleColumn: {
     maxWidth: "82%",
     minWidth: 76,
+    gap: 5,
+  },
+  bubble: {
     paddingHorizontal: 13,
     paddingVertical: 10,
     borderRadius: 16,
@@ -385,6 +526,43 @@ const styles = StyleSheet.create({
   bubbleText: {
     fontSize: 13,
     lineHeight: 19,
+  },
+  deletedBubbleText: {
+    color: "#7B8588",
+    fontStyle: "italic",
+  },
+  messageMenuButton: {
+    padding: 2,
+  },
+  messageActions: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 8,
+  },
+  messageActionDelete: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 5,
+    paddingHorizontal: 9,
+    paddingVertical: 6,
+    borderRadius: 9,
+    backgroundColor: "#FFF1EF",
+  },
+  messageActionDeleteText: {
+    color: "#D1453B",
+    fontSize: 11,
+    fontWeight: "700",
+  },
+  messageActionCancel: {
+    paddingHorizontal: 9,
+    paddingVertical: 6,
+    borderRadius: 9,
+    backgroundColor: "#F3F5F5",
+  },
+  messageActionCancelText: {
+    color: "#7B8588",
+    fontSize: 11,
+    fontWeight: "700",
   },
   ownBubbleText: {
     color: "#FFFFFF",

@@ -15,6 +15,10 @@ export interface IAuthInterfaceCommandDataSource {
   // ----- Commands (writes) -----
   signUp(request: SignUpDataSourceRequest): Promise<AuthSessionModel>;
 
+  // ------- Google OAuth sign in/up
+  startGoogleSignIn(redirectUrl: string): Promise<{ url: string }>;
+  completeGoogleSignIn(redirectUrl: string): Promise<AuthSessionModel>;
+
   // ------- Command once you have already signUp you can SignIn
   signIn(request: SignInDataSourceRequest): Promise<AuthSessionModel>;
 

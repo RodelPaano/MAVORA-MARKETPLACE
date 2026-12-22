@@ -2,6 +2,8 @@ export type ProductBusinessModel = {
   id: string;
   business_name: string;
   logo_url: string | null;
+  store_theme: string;
+  store_font: string;
 };
 
 export type ProductVariantModel = {
@@ -27,6 +29,11 @@ export type ProductOptionGroupModel = {
   values: ProductOptionValueModel[];
 };
 
+export type ProductMediaModel = {
+  type: "image" | "video";
+  url: string;
+};
+
 export type ProductModel = {
   id: string;
   name: string;
@@ -36,6 +43,7 @@ export type ProductModel = {
   business_id: string | null;
   status: string;
   image_url: string | null;
+  media: ProductMediaModel[];
   businesses: ProductBusinessModel | null;
 };
 
@@ -56,11 +64,27 @@ export type ProductDetailsBusinessModel = ProductBusinessModel & {
   status: string;
 };
 
+export type ProductVideoModel = {
+  url: string;
+  mimeType: string;
+  durationSeconds: number;
+  width: number | null;
+  height: number | null;
+};
+
+export type MarketplaceFeedModel = {
+  /** All active products, ordered by the rotating marketplace score. */
+  products: ProductModel[];
+  /** Products ordered most by all customers in the last 24 hours. */
+  popularProducts: ProductModel[];
+};
+
 export type ProductDetailsModel = {
   product: ProductModel;
   description: string | null;
   category_name: string | null;
   images: string[];
+  videos: ProductVideoModel[];
   business: ProductDetailsBusinessModel;
   offers: ProductBranchOfferModel[];
   variants: ProductVariantModel[];

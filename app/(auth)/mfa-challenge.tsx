@@ -5,7 +5,10 @@ import { Pressable, StyleSheet, Text, TextInput, View } from "react-native";
 import { MavoraColors } from "@/constants/theme";
 import { AuthController, type MfaFactor } from "@/features/auth/presentation/controllers/auth.controller";
 import { useAuthController } from "@/features/auth/presentation/hooks/use-auth-controller";
-import { getPostAuthDestination } from "@/core/navigation/post-auth-destination";
+import {
+  getPostAuthDestination,
+  getPostAuthHref,
+} from "@/core/navigation/post-auth-destination";
 
 export default function MfaChallengeScreen() {
   const [factor, setFactor] = useState<MfaFactor | null>(null);
@@ -17,6 +20,7 @@ export default function MfaChallengeScreen() {
   const router = useRouter();
   const { returnTo } = useLocalSearchParams<{ returnTo?: string | string[] }>();
   const postAuthDestination = getPostAuthDestination(returnTo);
+  const postAuthHref = getPostAuthHref(returnTo);
 
   useEffect(() => {
     let active = true;
@@ -41,7 +45,7 @@ export default function MfaChallengeScreen() {
       setError(result.error ?? "The code could not be verified.");
       return;
     }
-    router.replace(postAuthDestination);
+    router.replace(postAuthHref);
   };
 
   return (

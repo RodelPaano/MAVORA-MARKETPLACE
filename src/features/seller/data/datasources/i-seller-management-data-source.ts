@@ -3,11 +3,13 @@ import type {
   SellerBusiness,
   SellerCategory,
   SellerProduct,
+  SellerProductOptionGroup,
   SellerProductVariant,
   StoreCustomization,
 } from "@/features/seller/data/models/seller-management.model";
 import type {
   SellerBranchInput,
+  SellerOptionGroupInput,
   SellerProductInput,
   SellerVariantInput,
   StoreCustomizationInput,
@@ -39,6 +41,11 @@ export interface ISellerManagementDataSource {
     branchId: string,
     variants: SellerVariantInput[],
   ): Promise<void>;
+  fetchProductOptionGroups(productId: string): Promise<SellerProductOptionGroup[]>;
+  saveProductOptionGroups(
+    productId: string,
+    groups: SellerOptionGroupInput[],
+  ): Promise<void>;
   saveProductDetails(
     productId: string,
     details: Record<string, string>,
@@ -56,4 +63,14 @@ export interface ISellerManagementDataSource {
   }): Promise<void>;
   setProductPrimaryImage(productId: string, imageId: string): Promise<void>;
   deleteProductImageRecord(productId: string, imageId: string): Promise<string>;
+  saveProductVideo(input: {
+    productId: string;
+    storagePath: string;
+    mimeType: string;
+    durationSeconds: number;
+    sizeBytes: number;
+    width: number | null;
+    height: number | null;
+  }): Promise<void>;
+  deleteProductVideoRecord(productId: string): Promise<string | null>;
 }

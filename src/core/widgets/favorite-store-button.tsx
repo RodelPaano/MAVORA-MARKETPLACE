@@ -1,3 +1,4 @@
+import '@/constants/theme';
 import { Ionicons } from '@expo/vector-icons';
 import { useRouter } from 'expo-router';
 import { useCallback, useEffect, useState } from 'react';
@@ -15,10 +16,17 @@ interface FavoriteStoreButtonProps {
   businessId: string;
   size?: number;
   style?: StyleProp<ViewStyle>;
+  inactiveColor?: string;
   onChange?: (isFavorite: boolean) => void;
 }
 
-export function FavoriteStoreButton({ businessId, size = 18, style, onChange }: FavoriteStoreButtonProps) {
+export function FavoriteStoreButton({
+  businessId,
+  size = 18,
+  style,
+  inactiveColor = '#475569',
+  onChange,
+}: FavoriteStoreButtonProps) {
   const router = useRouter();
   const { session } = useAuth();
   const userId = session?.user.id ?? null;
@@ -27,17 +35,18 @@ export function FavoriteStoreButton({ businessId, size = 18, style, onChange }: 
 
   useEffect(() => {
     let active = true;
-    setIsFavorite(false);
-    if (!userId) return;
-
-    void isStoreFavorite(userId, businessId)
-      .then((value) => {
-        if (active) setIsFavorite(value);
-      })
-      .catch((error) => {
-        if (active) logger.error('Failed to load favorite store state', { error });
-      });
-
+    void Promise.resolve().then(() => {
+      if (active) setIsFavorite(false);
+    });
+    if (userId) {
+      void isStoreFavorite(userId, businessId)
+        .then((value) => {
+          if (active) setIsFavorite(value);
+        })
+        .catch((error) => {
+          if (active) logger.error('Failed to load favorite store state', { error });
+        });
+    }
     return () => {
       active = false;
     };
@@ -88,7 +97,7 @@ export function FavoriteStoreButton({ businessId, size = 18, style, onChange }: 
         <Ionicons
           name={isFavorite ? 'heart' : 'heart-outline'}
           size={size}
-          color={isFavorite ? '#EF4444' : '#475569'}
+          color={isFavorite ? '#EF4444' : inactiveColor}
         />
       )}
     </Pressable>

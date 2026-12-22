@@ -8,6 +8,7 @@ import {
   Text,
   TextInput,
   View,
+  useWindowDimensions,
 } from "react-native";
 
 import { SUPPORT_EMAIL, SUPPORT_HOURS } from "@/core/constants/support";
@@ -128,6 +129,8 @@ const entries: Entry[] = [
 const topics: ("All" | Topic)[] = ["All", "Ordering", "Payments", "Delivery", "Sellers", "Account"];
 
 export default function FaqScreen() {
+  const { width } = useWindowDimensions();
+  const stacked = width < 720;
   const [topic, setTopic] = useState<"All" | Topic>("All");
   const [openQuestion, setOpenQuestion] = useState<string | null>(entries[0].question);
   const [name, setName] = useState("");
@@ -198,7 +201,7 @@ export default function FaqScreen() {
         </View>
 
         <View style={styles.body}>
-          <View style={styles.list}>
+          <View style={[styles.list, stacked && styles.stackFull]}>
             {visible.map((entry, index) => {
               const isOpen = openQuestion === entry.question;
               return (
@@ -226,7 +229,7 @@ export default function FaqScreen() {
             })}
           </View>
 
-          <View style={styles.contactCard}>
+          <View style={[styles.contactCard, stacked && styles.stackFull]}>
             <Text style={styles.contactKicker}>CONTACT SUPPORT</Text>
             <Text style={styles.contactTitle}>Send us a message</Text>
             <Text style={styles.contactBody}>
@@ -369,6 +372,7 @@ const styles = StyleSheet.create({
     paddingBottom: 44,
   },
   list: { flex: 1.3, minWidth: 300, gap: 10 },
+  stackFull: { flex: 1, flexBasis: "100%", width: "100%", minWidth: 0 },
   card: {
     paddingHorizontal: 18,
     paddingVertical: 14,

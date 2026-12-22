@@ -103,9 +103,12 @@ export default function AdminDashboardScreen() {
   const router = useRouter();
   const { width } = useWindowDimensions();
   const isCompact = width < 640;
-  const actionColumns = width >= 1024 ? 3 : width >= 640 ? 2 : 1;
-  const actionBasis =
-    actionColumns === 3 ? "31.5%" : actionColumns === 2 ? "48.5%" : "100%";
+  const isChartCompact = isCompact;
+  const statColumns = width >= 1024 ? 4 : 2;
+  const statBasis = statColumns === 4 ? "23%" : "48%";
+  const actionColumns = width >= 1024 ? 3 : 2;
+  const actionBasis = actionColumns === 3 ? "31.5%" : "48%";
+  const attentionBasis = width >= 960 ? "32%" : "48%";
 
   const [summary, setSummary] = useState<PlatformSummary | null>(null);
   const [applications, setApplications] = useState<AdminApplication[]>([]);
@@ -143,7 +146,13 @@ export default function AdminDashboardScreen() {
   }, []);
 
   useEffect(() => {
-    void load();
+    let active = true;
+    void Promise.resolve().then(() => {
+      if (active) return load();
+    });
+    return () => {
+      active = false;
+    };
   }, [load]);
 
   const pendingApplications = useMemo(
@@ -159,6 +168,73 @@ export default function AdminDashboardScreen() {
     [businesses],
   );
   const recentOrders = useMemo(() => orders.slice(0, 5), [orders]);
+  const statCards: {
+    label: string;
+    value: string;
+    detail: string;
+    icon: keyof typeof Ionicons.glyphMap;
+    tone: ManagementCard["tone"];
+  }[] = summary
+    ? [
+        {
+          label: "Subscription revenue",
+          value: formatPrice(summary.subscriptionRevenue),
+          detail: "Collected in the last 30 days",
+          icon: "cash-outline",
+          tone: "admin",
+        },
+        {
+          label: "Pending payments",
+          value: formatPrice(summary.pendingPayments),
+          detail: "Awaiting admin review",
+          icon: "time-outline",
+          tone: "warning",
+        },
+        {
+          label: "Order revenue",
+          value: formatPrice(summary.orderRevenue),
+          detail: `${summary.totalOrders} orders placed`,
+          icon: "receipt-outline",
+          tone: "secondary",
+        },
+        {
+          label: "Total orders",
+          value: String(summary.totalOrders),
+          detail: "Across all businesses",
+          icon: "analytics-outline",
+          tone: "info",
+        },
+      ]
+    : [];
+  const attentionCards: {
+    href: Href;
+    label: string;
+    value: number;
+    icon: keyof typeof Ionicons.glyphMap;
+    tone: ManagementCard["tone"];
+  }[] = [
+    {
+      href: "/applications",
+      label: "Pending applications",
+      value: pendingApplications,
+      icon: "document-text-outline",
+      tone: "info",
+    },
+    {
+      href: "/subscriptions",
+      label: "Pending payments",
+      value: pendingPayments,
+      icon: "card-outline",
+      tone: "warning",
+    },
+    {
+      href: "/businesses",
+      label: "Pending businesses",
+      value: pendingBusinesses,
+      icon: "storefront-outline",
+      tone: "admin",
+    },
+  ];
 
   return (
     <ScrollView
@@ -205,47 +281,52 @@ export default function AdminDashboardScreen() {
       ) : summary ? (
         <>
           <View style={styles.statsGrid}>
-            <View style={[styles.statCard, { flexBasis: isCompact ? "100%" : "48%" }]}>
-              <View style={[styles.statIcon, styles.adminIcon]}>
-                <Ionicons name="cash-outline" size={18} color={MavoraColors.admin} />
+            {statCards.map((card) => (
+              <View
+                key={card.label}
+                style={[
+                  styles.statCard,
+                  isCompact && styles.statCardCompact,
+                  { flexBasis: statBasis },
+                ]}>
+                <View
+                  style={[
+                    styles.statIcon,
+                    isCompact && styles.statIconCompact,
+                    styles[`${card.tone}Icon`],
+                  ]}>
+                  <Ionicons
+                    name={card.icon}
+                    size={isCompact ? 15 : 18}
+                    color={toneColor(card.tone)}
+                  />
+                </View>
+                <Text style={[styles.statValue, isCompact && styles.statValueCompact]}>
+                  {card.value}
+                </Text>
+                <Text style={[styles.statLabel, isCompact && styles.statLabelCompact]}>
+                  {card.label}
+                </Text>
+                <Text style={[styles.statDetail, isCompact && styles.statDetailCompact]}>
+                  {card.detail}
+                </Text>
               </View>
-              <Text style={styles.statValue}>{formatPrice(summary.subscriptionRevenue)}</Text>
-              <Text style={styles.statLabel}>Subscription revenue</Text>
-              <Text style={styles.statDetail}>Collected in the last 30 days</Text>
-            </View>
-            <View style={[styles.statCard, { flexBasis: isCompact ? "100%" : "48%" }]}>
-              <View style={[styles.statIcon, styles.warningIcon]}>
-                <Ionicons name="time-outline" size={18} color={MavoraColors.warning} />
-              </View>
-              <Text style={styles.statValue}>{formatPrice(summary.pendingPayments)}</Text>
-              <Text style={styles.statLabel}>Pending payments</Text>
-              <Text style={styles.statDetail}>Awaiting admin review</Text>
-            </View>
-            <View style={[styles.statCard, { flexBasis: isCompact ? "100%" : "48%" }]}>
-              <View style={[styles.statIcon, styles.secondaryIcon]}>
-                <Ionicons name="receipt-outline" size={18} color={MavoraColors.secondary} />
-              </View>
-              <Text style={styles.statValue}>{formatPrice(summary.orderRevenue)}</Text>
-              <Text style={styles.statLabel}>Order revenue</Text>
-              <Text style={styles.statDetail}>{summary.totalOrders} orders placed</Text>
-            </View>
-            <View style={[styles.statCard, { flexBasis: isCompact ? "100%" : "48%" }]}>
-              <View style={[styles.statIcon, styles.infoIcon]}>
-                <Ionicons name="analytics-outline" size={18} color={MavoraColors.info} />
-              </View>
-              <Text style={styles.statValue}>{summary.totalOrders}</Text>
-              <Text style={styles.statLabel}>Total orders</Text>
-              <Text style={styles.statDetail}>Across all businesses</Text>
-            </View>
+            ))}
           </View>
 
           <View style={styles.chartGrid}>
-            <View style={styles.chartCard}>
-              <View style={styles.chartHeading}>
+            <View
+              style={[
+                styles.chartCard,
+                isCompact && styles.chartCardCompact,
+                { flexBasis: "48%" },
+              ]}>
+              <View style={[styles.chartHeading, isCompact && styles.chartHeadingCompact]}>
                 <Text style={styles.chartTitle}>Revenue mix</Text>
                 <Text style={styles.chartCaption}>Last 30 days</Text>
               </View>
               <DonutChart
+                compact={isChartCompact}
                 slices={[
                   {
                     label: "Subscriptions",
@@ -257,12 +338,18 @@ export default function AdminDashboardScreen() {
                 emptyLabel="No revenue recorded yet."
               />
             </View>
-            <View style={styles.chartCard}>
-              <View style={styles.chartHeading}>
+            <View
+              style={[
+                styles.chartCard,
+                isCompact && styles.chartCardCompact,
+                { flexBasis: "48%" },
+              ]}>
+              <View style={[styles.chartHeading, isCompact && styles.chartHeadingCompact]}>
                 <Text style={styles.chartTitle}>Business status</Text>
                 <Text style={styles.chartCaption}>Across the platform</Text>
               </View>
               <DonutChart
+                compact={isChartCompact}
                 centerLabel={String(
                   summary.activeBusinesses +
                     summary.trialBusinesses +
@@ -290,61 +377,88 @@ export default function AdminDashboardScreen() {
 
       <Text style={styles.sectionTitle}>Needs attention</Text>
       <View style={styles.attentionGrid}>
-        <Pressable
-          onPress={() => router.push("/applications")}
-          style={({ pressed }) => [styles.attentionCard, pressed && styles.pressed]}>
-          <View style={[styles.attentionIcon, styles.infoIcon]}>
-            <Ionicons name="document-text-outline" size={18} color={MavoraColors.info} />
-          </View>
-          <View style={styles.attentionCopy}>
-            <Text style={styles.attentionValue}>{pendingApplications}</Text>
-            <Text style={styles.attentionLabel}>Pending applications</Text>
-          </View>
-          <Ionicons name="chevron-forward" size={16} color={MavoraColors.textSecondary} />
-        </Pressable>
-        <Pressable
-          onPress={() => router.push("/subscriptions")}
-          style={({ pressed }) => [styles.attentionCard, pressed && styles.pressed]}>
-          <View style={[styles.attentionIcon, styles.warningIcon]}>
-            <Ionicons name="card-outline" size={18} color={MavoraColors.warning} />
-          </View>
-          <View style={styles.attentionCopy}>
-            <Text style={styles.attentionValue}>{pendingPayments}</Text>
-            <Text style={styles.attentionLabel}>Pending payments</Text>
-          </View>
-          <Ionicons name="chevron-forward" size={16} color={MavoraColors.textSecondary} />
-        </Pressable>
-        <Pressable
-          onPress={() => router.push("/businesses")}
-          style={({ pressed }) => [styles.attentionCard, pressed && styles.pressed]}>
-          <View style={[styles.attentionIcon, styles.adminIcon]}>
-            <Ionicons name="storefront-outline" size={18} color={MavoraColors.admin} />
-          </View>
-          <View style={styles.attentionCopy}>
-            <Text style={styles.attentionValue}>{pendingBusinesses}</Text>
-            <Text style={styles.attentionLabel}>Pending businesses</Text>
-          </View>
-          <Ionicons name="chevron-forward" size={16} color={MavoraColors.textSecondary} />
-        </Pressable>
+        {attentionCards.map((card) => (
+          <Pressable
+            key={card.label}
+            onPress={() => router.push(card.href)}
+            style={({ pressed }) => [
+              styles.attentionCard,
+              isCompact && styles.attentionCardCompact,
+              { flexBasis: attentionBasis },
+              pressed && styles.pressed,
+            ]}>
+            <View
+              style={[
+                styles.attentionIcon,
+                isCompact && styles.attentionIconCompact,
+                styles[`${card.tone}Icon`],
+              ]}>
+              <Ionicons
+                name={card.icon}
+                size={isCompact ? 15 : 18}
+                color={toneColor(card.tone)}
+              />
+            </View>
+            <View style={styles.attentionCopy}>
+              <Text
+                style={[
+                  styles.attentionValue,
+                  isCompact && styles.attentionValueCompact,
+                ]}>
+                {card.value}
+              </Text>
+              <Text
+                style={[
+                  styles.attentionLabel,
+                  isCompact && styles.attentionLabelCompact,
+                ]}>
+                {card.label}
+              </Text>
+            </View>
+            <Ionicons
+              name="chevron-forward"
+              size={isCompact ? 14 : 16}
+              color={MavoraColors.textSecondary}
+            />
+          </Pressable>
+        ))}
       </View>
 
       <Text style={styles.sectionTitle}>Manage</Text>
       <View style={styles.linkGrid}>
         {MANAGEMENT_CARDS.map((card) => (
           <Link key={card.label} href={card.href} asChild>
-            <Pressable style={StyleSheet.flatten([styles.linkCard, { flexBasis: actionBasis }])}>
-              <View style={[styles.linkIcon, styles[`${card.tone}Icon`]]}>
+            <Pressable
+              style={StyleSheet.flatten([
+                styles.linkCard,
+                isCompact && styles.linkCardCompact,
+                { flexBasis: actionBasis },
+              ])}>
+              <View
+                style={[
+                  styles.linkIcon,
+                  isCompact && styles.linkIconCompact,
+                  styles[`${card.tone}Icon`],
+                ]}>
                 <Ionicons
                   name={card.icon}
-                  size={18}
+                  size={isCompact ? 16 : 18}
                   color={toneColor(card.tone)}
                 />
               </View>
-              <View style={styles.linkCopy}>
-                <Text style={styles.linkLabel}>{card.label}</Text>
-                <Text style={styles.linkDescription}>{card.description}</Text>
+              <View style={[styles.linkCopy, isCompact && styles.linkCopyCompact]}>
+                <Text style={[styles.linkLabel, isCompact && styles.linkLabelCompact]}>
+                  {card.label}
+                </Text>
+                <Text
+                  numberOfLines={isCompact ? 2 : 1}
+                  style={[styles.linkDescription, isCompact && styles.linkDescriptionCompact]}>
+                  {card.description}
+                </Text>
               </View>
-              <Ionicons name="chevron-forward" size={15} color={MavoraColors.textSecondary} />
+              {!isCompact ? (
+                <Ionicons name="chevron-forward" size={15} color={MavoraColors.textSecondary} />
+              ) : null}
             </Pressable>
           </Link>
         ))}
@@ -448,7 +562,7 @@ const styles = StyleSheet.create({
   },
   statCard: {
     flexGrow: 1,
-    minWidth: 150,
+    minWidth: 0,
     padding: 14,
     borderRadius: 14,
     borderWidth: 1,
@@ -456,6 +570,11 @@ const styles = StyleSheet.create({
     backgroundColor: "#FFFFFF",
     gap: 4,
   },
+  statCardCompact: { padding: 11, gap: 3, borderRadius: 13 },
+  statIconCompact: { width: 30, height: 30, borderRadius: 9, marginBottom: 2 },
+  statValueCompact: { fontSize: 16, lineHeight: 20 },
+  statLabelCompact: { fontSize: 10.5, lineHeight: 14 },
+  statDetailCompact: { fontSize: 10, lineHeight: 13 },
   statIcon: {
     width: 36,
     height: 36,
@@ -474,7 +593,7 @@ const styles = StyleSheet.create({
   chartGrid: { flexDirection: "row", flexWrap: "wrap", gap: 10 },
   chartCard: {
     flexGrow: 1,
-    flexBasis: 280,
+    minWidth: 0,
     gap: 10,
     padding: 14,
     borderRadius: 14,
@@ -482,7 +601,14 @@ const styles = StyleSheet.create({
     borderColor: MavoraColors.divider,
     backgroundColor: "#FFFFFF",
   },
+  chartCardCompact: { padding: 11, gap: 8, borderRadius: 13 },
   chartHeading: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", gap: 8 },
+  chartHeadingCompact: {
+    flexDirection: "column",
+    alignItems: "flex-start",
+    justifyContent: "flex-start",
+    gap: 2,
+  },
   chartTitle: { color: MavoraColors.textPrimary, fontSize: 13, fontWeight: "800" },
   chartCaption: { color: MavoraColors.textSecondary, fontSize: 10 },
   secondaryText: { color: MavoraColors.textSecondary, fontSize: 12 },
@@ -501,8 +627,10 @@ const styles = StyleSheet.create({
     marginTop: 6,
   },
   sectionSubtitle: { marginTop: 2, color: MavoraColors.textSecondary, fontSize: 12 },
-  attentionGrid: { gap: 8 },
+  attentionGrid: { flexDirection: "row", flexWrap: "wrap", gap: 10 },
   attentionCard: {
+    flexGrow: 1,
+    minWidth: 0,
     flexDirection: "row",
     alignItems: "center",
     gap: 12,
@@ -512,6 +640,10 @@ const styles = StyleSheet.create({
     borderColor: MavoraColors.divider,
     backgroundColor: "#FFFFFF",
   },
+  attentionCardCompact: { padding: 10, gap: 8, borderRadius: 12 },
+  attentionIconCompact: { width: 30, height: 30, borderRadius: 9 },
+  attentionValueCompact: { fontSize: 16 },
+  attentionLabelCompact: { fontSize: 10.5, lineHeight: 14 },
   attentionIcon: {
     width: 38,
     height: 38,
@@ -526,6 +658,7 @@ const styles = StyleSheet.create({
   linkGrid: { flexDirection: "row", flexWrap: "wrap", gap: 10 },
   linkCard: {
     flexGrow: 1,
+    minWidth: 0,
     flexDirection: "row",
     alignItems: "center",
     gap: 10,
@@ -536,6 +669,17 @@ const styles = StyleSheet.create({
     backgroundColor: "#FFFFFF",
     minHeight: 70,
   },
+  linkCardCompact: {
+    flexDirection: "column",
+    alignItems: "stretch",
+    gap: 7,
+    padding: 11,
+    minHeight: 108,
+  },
+  linkIconCompact: { width: 32, height: 32, borderRadius: 10, alignSelf: "flex-start" },
+  linkCopyCompact: { flex: 0, alignSelf: "stretch", gap: 2 },
+  linkLabelCompact: { fontSize: 12 },
+  linkDescriptionCompact: { fontSize: 10, lineHeight: 14 },
   linkIcon: {
     width: 38,
     height: 38,

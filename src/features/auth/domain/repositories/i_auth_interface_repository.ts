@@ -14,6 +14,8 @@ import type { ProfileEntity } from "../entities/profile_entity";
 export interface IAuthInterfaceRepository {
   signUp(input: SignUpInput): Promise<AuthSessionEntity>;
   signIn(input: SignInInput): Promise<AuthSessionEntity>;
+  startGoogleSignIn(redirectUrl: string): Promise<{ url: string }>;
+  completeGoogleSignIn(redirectUrl: string): Promise<AuthSessionEntity>;
   signOut(scope?: SignOutScope): Promise<void>;
 
   resetPassword(input: ResetPasswordInput): Promise<void>;

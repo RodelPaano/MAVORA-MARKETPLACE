@@ -1,2 +1,2 @@
-export * from "@/features/cart/data/datasources/checkout-data-source";
-export type { CustomerCartItemModel } from "@/features/cart/data/models/cart-item-model";
+// Compatibility facade. Screens and features must use the layered controller.
+export * from "@/features/cart/presentation/controllers/checkout.controller";

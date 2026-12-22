@@ -1,2 +1,2 @@
-export * from "@/features/marketplace/data/datasources/category-data-source";
-export type { Category, CategoryModel } from "@/features/marketplace/data/models/category-model";
+// Compatibility facade. Screens and features must use the layered controller.
+export * from "@/features/marketplace/presentation/controllers/category.controller";

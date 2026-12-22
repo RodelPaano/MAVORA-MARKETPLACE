@@ -1,3 +1,7 @@
+import {
+  normalizeStoreFont,
+  normalizeStoreTheme,
+} from '@/constants/store-customization';
 import { AppConstants } from '@/core/constants/app-constants';
 import { publicStorageUrl } from '@/core/utils/storage-url';
 import type {
@@ -19,6 +23,7 @@ import type {
   ProductBranchOfferModel,
   ProductBusinessModel,
   ProductDetailsModel,
+  ProductMediaModel,
   ProductModel,
   ProductOptionGroupModel,
   ProductVariantModel,
@@ -37,6 +42,23 @@ function productImages(record: ProductRecordDto): string[] {
     .map((image) =>
       publicStorageUrl(AppConstants.productImagesBucket, image.storage_path),
     );
+}
+
+function productVideos(record: ProductRecordDto): ProductDetailsModel['videos'] {
+  const raw = record.product_videos;
+  const videos = Array.isArray(raw) ? raw : raw ? [raw] : [];
+  return videos
+    .filter((video) => {
+      const duration = Number(video.duration_seconds);
+      return Boolean(video.storage_path) && Number.isFinite(duration) && duration > 0;
+    })
+    .map((video) => ({
+      url: publicStorageUrl(AppConstants.productVideosBucket, video.storage_path),
+      mimeType: video.mime_type,
+      durationSeconds: Number(video.duration_seconds),
+      width: video.width,
+      height: video.height,
+    }));
 }
 
 function activeOffers(
@@ -123,7 +145,21 @@ function mapBusiness(record: ProductRecordDto['businesses']): ProductBusinessMod
     logo_url: business.logo_url
       ? publicStorageUrl(AppConstants.businessLogosBucket, business.logo_url)
       : null,
+    store_theme: normalizeStoreTheme(business.store_theme),
+    store_font: normalizeStoreFont(business.store_font),
   };
+}
+
+function productMedia(record: ProductRecordDto): ProductMediaModel[] {
+  const images: ProductMediaModel[] = productImages(record).map((url) => ({
+    type: 'image',
+    url,
+  }));
+  const videos: ProductMediaModel[] = productVideos(record).map((video) => ({
+    type: 'video',
+    url: video.url,
+  }));
+  return [...images, ...videos];
 }
 
 export function mapProductRecordToModel(record: ProductRecordDto): ProductModel {
@@ -141,6 +177,7 @@ export function mapProductRecordToModel(record: ProductRecordDto): ProductModel 
     business_id: record.business_id,
     status: record.status,
     image_url: images[0] ?? null,
+    media: productMedia(record),
     businesses: mapBusiness(record.businesses),
   };
 }
@@ -160,6 +197,7 @@ export function mapProductRecordToDetailsModel(
     description: record.description,
     category_name: firstRelation(record.categories)?.name ?? null,
     images: productImages(record),
+    videos: productVideos(record),
     business: {
       ...businessModel,
       description: business.description,
@@ -181,6 +219,8 @@ function mapBusinessModelToEntity(model: ProductBusinessModel): ProductBusinessE
     id: model.id,
     business_name: model.business_name,
     logo_url: model.logo_url,
+    store_theme: model.store_theme,
+    store_font: model.store_font,
   };
 }
 
@@ -233,6 +273,7 @@ export function mapProductModelToEntity(model: ProductModel): ProductEntity {
     business_id: model.business_id,
     status: model.status,
     image_url: model.image_url,
+    media: model.media.map((item) => ({ ...item })),
     businesses: model.businesses
       ? mapBusinessModelToEntity(model.businesses)
       : null,
@@ -247,6 +288,7 @@ export function mapProductDetailsModelToEntity(
     description: model.description,
     category_name: model.category_name,
     images: [...model.images],
+    videos: model.videos.map((video) => ({ ...video })),
     business: {
       ...mapBusinessModelToEntity(model.business),
       description: model.business.description,

@@ -17,15 +17,35 @@ import {
   approveSellerOrder,
   fetchSellerOrder,
   getSellerReceiptUrl,
+  updateSellerOrderStatus,
   verifySellerPayment,
   type SellerOrder,
 } from "@/features/seller/presentation/controllers/seller.controller";
+import { OrderStatus, orderStatusLabel } from "@/core/constants/status";
 
 const formatPrice = (value: number | string) =>
   Number(value).toLocaleString("en-PH", {
     style: "currency",
     currency: "PHP",
   });
+
+function nextOrderStatus(status: string, fulfillmentType: string): string | null {
+  const isPickup = fulfillmentType === "pickup";
+  switch (status) {
+    case OrderStatus.pending:
+      return OrderStatus.confirmed;
+    case OrderStatus.confirmed:
+      return OrderStatus.preparing;
+    case OrderStatus.preparing:
+      return isPickup ? OrderStatus.readyForPickup : OrderStatus.outForDelivery;
+    case OrderStatus.readyForPickup:
+      return OrderStatus.pickedUp;
+    case OrderStatus.outForDelivery:
+      return OrderStatus.delivered;
+    default:
+      return null;
+  }
+}
 
 export function SellerOrderDetailsScreen() {
   const router = useRouter();
@@ -37,6 +57,7 @@ export function SellerOrderDetailsScreen() {
   const [receiptUrl, setReceiptUrl] = useState<string | null>(null);
   const [isLoading, setIsLoading] = useState(Boolean(userId && orderId));
   const [isApprovingOrder, setIsApprovingOrder] = useState(false);
+  const [isUpdatingStatus, setIsUpdatingStatus] = useState(false);
   const [isUpdatingPayment, setIsUpdatingPayment] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -109,6 +130,26 @@ export function SellerOrderDetailsScreen() {
     }
   };
 
+  const advanceStatus = async () => {
+    if (!order) return;
+    const next = nextOrderStatus(order.status, order.fulfillment_type);
+    if (!next) return;
+    setIsUpdatingStatus(true);
+    setError(null);
+    try {
+      await updateSellerOrderStatus(order.id, next);
+      const result = await loadOrder();
+      if (result) {
+        setOrder(result.order);
+        setReceiptUrl(result.receiptUrl);
+      }
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : "Unable to update order status.");
+    } finally {
+      setIsUpdatingStatus(false);
+    }
+  };
+
   if (isLoading) {
     return (
       <View style={styles.centered}>
@@ -151,24 +192,26 @@ export function SellerOrderDetailsScreen() {
         <Text style={styles.secondaryText}>{order.branches?.branch_name ?? "Branch"}</Text>
         <Text style={styles.orderMeta}>
           {order.fulfillment_type === "delivery" ? "Delivery" : "Pickup"} ·{" "}
-          {order.status.replace(/_/g, " ")}
+          {orderStatusLabel(order.status)}
         </Text>
         {order.delivery_address ? (
           <Text style={styles.secondaryText}>Deliver to: {order.delivery_address}</Text>
         ) : null}
-        {order.status === "pending" ? (
+        {nextOrderStatus(order.status, order.fulfillment_type) ? (
           <Pressable
             accessibilityRole="button"
-            disabled={isApprovingOrder}
-            onPress={() => void approveOrder()}
+            disabled={isUpdatingStatus || isApprovingOrder}
+            onPress={() => void advanceStatus()}
             style={[
               styles.orderApprovalButton,
-              isApprovingOrder && styles.disabledButton,
+              (isUpdatingStatus || isApprovingOrder) && styles.disabledButton,
             ]}>
-            {isApprovingOrder ? (
+            {isUpdatingStatus ? (
               <ActivityIndicator color="#FFFFFF" />
             ) : (
-              <Text style={styles.approveButtonText}>Approve order</Text>
+              <Text style={styles.approveButtonText}>
+                Mark {orderStatusLabel(nextOrderStatus(order.status, order.fulfillment_type)!)}
+              </Text>
             )}
           </Pressable>
         ) : null}

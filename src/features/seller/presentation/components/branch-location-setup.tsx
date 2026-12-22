@@ -46,7 +46,7 @@ export function BranchLocationSetup({ branches, onSaved }: BranchLocationSetupPr
     setOpenBranchId((current) => (current === branch.id ? null : branch.id));
   };
 
-  const useCurrentPosition = async () => {
+  const applyCurrentPosition = async () => {
     setIsLocating(true);
     setError(null);
     try {
@@ -100,8 +100,8 @@ export function BranchLocationSetup({ branches, onSaved }: BranchLocationSetupPr
               : `Add the location of ${branches.length} branches`}
           </Text>
           <Text style={styles.body}>
-            Delivery orders need the shop point. Customers get the error "The branch has no
-            delivery location configured" until you add it.
+            Delivery orders need the shop point. Customers get the error &quot;The branch has no
+            delivery location configured&quot; until you add it.
           </Text>
         </View>
       </View>
@@ -149,7 +149,7 @@ export function BranchLocationSetup({ branches, onSaved }: BranchLocationSetupPr
                 <Pressable
                   accessibilityRole="button"
                   disabled={isLocating}
-                  onPress={() => void useCurrentPosition()}
+                  onPress={() => void applyCurrentPosition()}
                   style={[styles.secondaryButton, isLocating && styles.disabled]}>
                   {isLocating ? (
                     <ActivityIndicator size="small" color={MavoraColors.secondary} />

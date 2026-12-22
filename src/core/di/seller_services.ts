@@ -1,6 +1,2 @@
-export * from "@/features/seller/data/datasources/seller-management-data-source";
-export * from "@/features/seller/data/datasources/seller-insights-data-source";
-export * from "@/features/seller/data/datasources/seller-order-data-source";
-export * from "@/features/seller/data/datasources/business-member-data-source";
-export * from "@/features/seller/data/datasources/seller-application-data-source";
-export * from "@/features/seller/data/datasources/auth-seller-access-data-source";
+// Compatibility facade. Screens and features must use the layered controller.
+export * from "@/features/seller/presentation/controllers/seller.controller";

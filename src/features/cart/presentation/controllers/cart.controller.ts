@@ -10,7 +10,7 @@ import { DeleteCartItemUseCase } from "@/features/cart/domain/usecases/delete-ca
 import { FetchCartsUseCase } from "@/features/cart/domain/usecases/fetch-carts.usecase";
 import { UpdateCartItemUseCase } from "@/features/cart/domain/usecases/update-cart-item.usecase";
 
-export * from "@/core/di/cart_services";
+export * from "@/features/cart/presentation/controllers/checkout.controller";
 export type { CustomerCart, CustomerCartItem } from "@/features/cart/data/models/cart-item-model";
 
 const repository = new CartRepositoryImpl(new CartItemDataSourceImpl());

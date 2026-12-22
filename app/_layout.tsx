@@ -1,14 +1,25 @@
-import { DarkTheme, DefaultTheme, Stack, ThemeProvider, usePathname, useRouter, useSegments } from 'expo-router';
+import { useFonts } from 'expo-font';
+import { DarkTheme, DefaultTheme, Stack, ThemeProvider, usePathname, useRootNavigationState, useRouter, useSegments } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
-import { useEffect } from 'react';
+import { useEffect, useRef, useState } from 'react';
 
-import type { MavoraThemePalette } from '@/constants/theme';
+import '@/constants/theme';
+import { setupApplicationContainer } from '@/core/di/application_container';
+import { BUNDLED_ROUNDED_FONT, type MavoraThemePalette } from '@/constants/theme';
 import { AuthProvider, useAuth } from '@/features/auth/presentation/providers/auth-provider';
 import { UnreadBadgesProvider } from '@/features/shared/presentation/unread-badges';
 import { MavoraThemeProvider, useMavoraTheme } from '@/features/shared/presentation/theme/theme-provider';
 
+setupApplicationContainer();
+
 export default function RootLayout() {
+  const [fontsLoaded, fontError] = useFonts({
+    [BUNDLED_ROUNDED_FONT]: require('../assets/fonts/Quicksand_600SemiBold.ttf'),
+  });
+
+  if (!fontsLoaded && !fontError) return null;
+
   return (
     <MavoraThemeProvider>
       <AuthProvider>
@@ -48,6 +59,7 @@ function RootNavigator({ colors, isDark }: { colors: MavoraThemePalette; isDark:
   const router = useRouter();
   const pathname = usePathname();
   const segments = useSegments();
+  const navigationState = useRootNavigationState();
   const routeGroup = segments[0];
   const {
     isLoading,
@@ -58,9 +70,29 @@ function RootNavigator({ colors, isDark }: { colors: MavoraThemePalette; isDark:
     refreshProfile,
     signOut,
   } = useAuth();
+  const refreshAttempted = useRef(false);
+  const [hasShownNavigator, setHasShownNavigator] = useState(false);
+
+  useEffect(() => {
+    if (!isLoading && !hasShownNavigator) setHasShownNavigator(true);
+  }, [hasShownNavigator, isLoading]);
+
+  useEffect(() => {
+    if (!user) {
+      refreshAttempted.current = false;
+      return;
+    }
+    if (refreshAttempted.current) return;
+    if (isLoading) return;
+    if (role === "customer" && !canAccessSeller) {
+      refreshAttempted.current = true;
+      void refreshProfile();
+    }
+  }, [canAccessSeller, isLoading, refreshProfile, role, user]);
 
   useEffect(() => {
     if (isLoading) return;
+    if (!navigationState?.key) return;
     const isProtected = routeGroup === '(customer)' || routeGroup === '(seller)' || routeGroup === '(admin)';
     if (isProtected && !user) {
       router.replace({ pathname: '/sign-in', params: { returnTo: pathname } });
@@ -77,9 +109,13 @@ function RootNavigator({ colors, isDark }: { colors: MavoraThemePalette; isDark:
     else if (pathname === '/' && role === 'admin') router.replace('/admin-dashboard');
     else if (pathname === '/' && role === 'seller') router.replace('/seller-dashboard');
     else if (pathname === '/' && role === 'customer') router.replace('/market');
-  }, [canAccessSeller, isLoading, pathname, role, routeGroup, router, user]);
+  }, [canAccessSeller, isLoading, navigationState?.key, pathname, role, routeGroup, router, user]);
 
-  if (isLoading) return <View style={{ flex: 1, backgroundColor: colors.background }} />;
+  // Keep the navigator mounted after the first load. On web, unmounting it
+  // during a profile refresh resets the URL to "/" and breaks deep links.
+  if (isLoading && !hasShownNavigator) {
+    return <View style={{ flex: 1, backgroundColor: colors.background }} />;
+  }
 
   if (user && !role && errorMessage) {
     return (
@@ -109,13 +145,14 @@ function RootNavigator({ colors, isDark }: { colors: MavoraThemePalette; isDark:
   }
 
   return (
-    <Stack
-      screenOptions={{
-        headerStyle: { backgroundColor: colors.surface },
-        headerTintColor: colors.textPrimary,
-        headerShadowVisible: false,
-        contentStyle: { backgroundColor: colors.background },
-      }}>
+    <View style={{ flex: 1, backgroundColor: colors.background }}>
+      <Stack
+        screenOptions={{
+          headerStyle: { backgroundColor: colors.surface },
+          headerTintColor: colors.textPrimary,
+          headerShadowVisible: false,
+          contentStyle: { backgroundColor: colors.background },
+        }}>
       <Stack.Screen name="index" options={{ headerShown: false }} />
       <Stack.Screen name="faq" options={{ headerShown: false }} />
       <Stack.Screen name="about" options={{ headerShown: false }} />
@@ -125,12 +162,26 @@ function RootNavigator({ colors, isDark }: { colors: MavoraThemePalette; isDark:
       <Stack.Screen name="(customer)" options={{ headerShown: false }} />
       <Stack.Screen name="(seller)" options={{ headerShown: false }} />
       <Stack.Screen name="(admin)" options={{ headerShown: false }} />
-      <Stack.Screen name="(marketplace)" options={{ headerShown: false }} />
-    </Stack>
+        <Stack.Screen name="(marketplace)" options={{ headerShown: false }} />
+        <Stack.Screen name="staff-invite/[code]" options={{ headerShown: false }} />
+      </Stack>
+      {isLoading ? (
+        <View
+          style={[styles.loadingOverlay, { backgroundColor: colors.background }]}
+        />
+      ) : null}
+    </View>
   );
 }
 
 const styles = StyleSheet.create({
+  loadingOverlay: {
+    position: 'absolute',
+    top: 0,
+    right: 0,
+    bottom: 0,
+    left: 0,
+  },
   authRecoveryContainer: {
     flex: 1,
     justifyContent: 'center',

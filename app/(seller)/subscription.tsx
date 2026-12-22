@@ -42,6 +42,8 @@ const FEATURE_LABELS: Record<string, string> = {
   messaging: "Customer chat",
   order_notifications: "Order notifications",
   cancellation_notifications: "Cancellation alerts",
+  product_video: "Product videos",
+  store_customization: "Store customization",
 };
 
 const DAY = 24 * 60 * 60 * 1000;
@@ -83,7 +85,13 @@ export default function SellerSubscriptionScreen() {
   }, []);
 
   useEffect(() => {
-    void load();
+    let active = true;
+    void Promise.resolve().then(() => {
+      if (active) return load();
+    });
+    return () => {
+      active = false;
+    };
   }, [load]);
 
   return (

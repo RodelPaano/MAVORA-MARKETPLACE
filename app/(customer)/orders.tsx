@@ -11,6 +11,7 @@ import {
   View,
 } from "react-native";
 
+import { MavoraMascot } from "@/components/brand/mavora-mascot";
 import { MavoraColors } from "@/constants/theme";
 import {
   orderPaymentStatusLabel,
@@ -29,6 +30,9 @@ const activeStatuses = new Set([
   "ready_for_pickup",
   "out_for_delivery",
 ]);
+
+/** Orders older than this move out of the main list into past weeks and months. */
+const RECENT_WINDOW_MS = 7 * 24 * 60 * 60 * 1000;
 
 const formatPrice = (value: number | string) =>
   Number(value).toLocaleString("en-PH", {
@@ -99,9 +103,14 @@ function OrderCard({
   return (
     <View style={styles.orderCard}>
       <View style={styles.orderTopRow}>
-        <View>
-          <Text style={styles.orderNumber}>Order #{orderNumber}</Text>
-          <Text style={styles.orderDate}>{formatOrderDate(order.created_at)}</Text>
+        <View style={styles.orderHeading}>
+          <View style={styles.mascotBadge}>
+            <MavoraMascot size={30} />
+          </View>
+          <View style={styles.orderHeadingCopy}>
+            <Text style={styles.orderNumber}>Order #{orderNumber}</Text>
+            <Text style={styles.orderDate}>{formatOrderDate(order.created_at)}</Text>
+          </View>
         </View>
         <View style={[styles.statusPill, statusStyle(order.status)]}>
           <Text style={styles.statusText}>{orderStatusLabel(order.status)}</Text>
@@ -225,17 +234,52 @@ export default function OrdersScreen() {
     useCustomerOrders(user?.id);
   const [tab, setTab] = useState<OrderTab>("active");
   const [confirmingOrderId, setConfirmingOrderId] = useState<string | null>(null);
+  const [showOlder, setShowOlder] = useState(false);
+
+  const { recentOrders, olderOrders } = useMemo(() => {
+    const cutoff = Date.now() - RECENT_WINDOW_MS;
+    const recent: CustomerOrder[] = [];
+    const older: CustomerOrder[] = [];
+    for (const order of orders) {
+      const createdAt = new Date(order.created_at).getTime();
+      if (Number.isNaN(createdAt) || createdAt >= cutoff) recent.push(order);
+      else older.push(order);
+    }
+    return { recentOrders: recent, olderOrders: older };
+  }, [orders]);
 
   const visibleOrders = useMemo(
     () =>
-      orders.filter((order) =>
+      recentOrders.filter((order) =>
         tab === "active"
           ? activeStatuses.has(order.status)
           : !activeStatuses.has(order.status),
       ),
-    [orders, tab],
+    [recentOrders, tab],
   );
-  const activeCount = orders.filter((order) => activeStatuses.has(order.status)).length;
+  const olderVisibleOrders = useMemo(
+    () =>
+      olderOrders.filter((order) =>
+        tab === "active"
+          ? activeStatuses.has(order.status)
+          : !activeStatuses.has(order.status),
+      ),
+    [olderOrders, tab],
+  );
+  const olderGroups = useMemo(() => {
+    const groups = new Map<string, CustomerOrder[]>();
+    for (const order of olderVisibleOrders) {
+      const date = new Date(order.created_at);
+      const key = Number.isNaN(date.getTime())
+        ? "Earlier orders"
+        : date.toLocaleDateString("en-PH", { month: "long", year: "numeric" });
+      const group = groups.get(key);
+      if (group) group.push(order);
+      else groups.set(key, [order]);
+    }
+    return Array.from(groups.entries());
+  }, [olderVisibleOrders]);
+  const activeCount = recentOrders.filter((order) => activeStatuses.has(order.status)).length;
 
   const handleCancel = async (orderId: string) => {
     const success = await cancelOrder(orderId);
@@ -269,7 +313,8 @@ export default function OrdersScreen() {
         <Text style={styles.eyebrow}>YOUR PURCHASES</Text>
         <Text style={styles.title}>My orders</Text>
         <Text style={styles.intro}>
-          Follow each order from confirmation through pickup or delivery.
+          Follow each order from confirmation through pickup or delivery. Orders older
+          than 1 week are kept under past weeks and months.
         </Text>
 
         <View style={styles.tabs}>
@@ -320,28 +365,38 @@ export default function OrdersScreen() {
             <Text style={styles.loadingText}>Loading your orders…</Text>
           </View>
         ) : visibleOrders.length === 0 && !error ? (
-          <View style={styles.emptyState}>
-            <View style={styles.emptyIcon}>
-              <Ionicons
-                name={tab === "active" ? "receipt-outline" : "time-outline"}
-                size={32}
-                color={MavoraColors.primary}
-              />
+          olderVisibleOrders.length === 0 ? (
+            <View style={styles.emptyState}>
+              <View style={styles.emptyIcon}>
+                <Ionicons
+                  name={tab === "active" ? "receipt-outline" : "time-outline"}
+                  size={32}
+                  color={MavoraColors.primary}
+                />
+              </View>
+              <Text style={styles.emptyTitle}>
+                {tab === "active" ? "Nothing in progress" : "No past orders yet"}
+              </Text>
+              <Text style={styles.emptyCopy}>
+                {tab === "active"
+                  ? "When you place an order, its updates will show up here."
+                  : "Your completed and cancelled orders will be kept here."}
+              </Text>
+              <Link href="/market" asChild>
+                <Pressable style={styles.browseButton}>
+                  <Text style={styles.browseButtonText}>Explore the marketplace</Text>
+                </Pressable>
+              </Link>
             </View>
-            <Text style={styles.emptyTitle}>
-              {tab === "active" ? "Nothing in progress" : "No past orders yet"}
-            </Text>
-            <Text style={styles.emptyCopy}>
-              {tab === "active"
-                ? "When you place an order, its updates will show up here."
-                : "Your completed and cancelled orders will be kept here."}
-            </Text>
-            <Link href="/market" asChild>
-              <Pressable style={styles.browseButton}>
-                <Text style={styles.browseButtonText}>Explore the marketplace</Text>
-              </Pressable>
-            </Link>
-          </View>
+          ) : (
+            <View style={styles.recentEmptyCard}>
+              <Ionicons name="calendar-outline" size={22} color={MavoraColors.primary} />
+              <Text style={styles.recentEmptyTitle}>No orders in the last 7 days</Text>
+              <Text style={styles.recentEmptyCopy}>
+                Your older orders are kept below under past weeks and months.
+              </Text>
+            </View>
+          )
         ) : (
           <View style={styles.orderList}>
             {visibleOrders.map((order) => (
@@ -357,6 +412,52 @@ export default function OrdersScreen() {
             ))}
           </View>
         )}
+
+        {olderVisibleOrders.length > 0 ? (
+          <View style={styles.olderSection}>
+            <Pressable
+              accessibilityRole="button"
+              onPress={() => setShowOlder((value) => !value)}
+              style={styles.olderToggle}>
+              <Ionicons name="archive-outline" size={20} color={MavoraColors.secondary} />
+              <View style={styles.olderToggleCopy}>
+                <Text style={styles.olderToggleTitle}>
+                  {showOlder ? "Hide past weeks and months" : "See past weeks and months"}
+                </Text>
+                <Text style={styles.olderToggleCaption}>
+                  {olderVisibleOrders.length}{" "}
+                  {olderVisibleOrders.length === 1 ? "order" : "orders"} older than 1 week
+                </Text>
+              </View>
+              <Ionicons
+                name={showOlder ? "chevron-up" : "chevron-down"}
+                size={18}
+                color={MavoraColors.textSecondary}
+              />
+            </Pressable>
+
+            {showOlder
+              ? olderGroups.map(([month, groupOrders]) => (
+                  <View key={month} style={styles.olderGroup}>
+                    <Text style={styles.olderMonth}>{month}</Text>
+                    <View style={styles.orderList}>
+                      {groupOrders.map((order) => (
+                        <OrderCard
+                          key={order.id}
+                          order={order}
+                          isMutating={isMutating}
+                          confirming={confirmingOrderId === order.id}
+                          onRequestCancel={() => setConfirmingOrderId(order.id)}
+                          onKeepOrder={() => setConfirmingOrderId(null)}
+                          onConfirmCancel={() => void handleCancel(order.id)}
+                        />
+                      ))}
+                    </View>
+                  </View>
+                ))
+              : null}
+          </View>
+        ) : null}
       </ScrollView>
     </View>
   );
@@ -474,6 +575,23 @@ const styles = StyleSheet.create({
     alignItems: "center",
     justifyContent: "space-between",
     gap: 8,
+  },
+  orderHeading: {
+    flex: 1,
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 10,
+  },
+  orderHeadingCopy: { flexShrink: 1 },
+  mascotBadge: {
+    width: 42,
+    height: 42,
+    borderRadius: 21,
+    alignItems: "center",
+    justifyContent: "center",
+    backgroundColor: "#FFF3EA",
+    borderWidth: 1,
+    borderColor: "#F5D9C8",
   },
   orderNumber: {
     color: MavoraColors.textPrimary,
@@ -672,6 +790,61 @@ const styles = StyleSheet.create({
     color: "#FFFFFF",
     fontSize: 11,
     fontWeight: "700",
+  },
+  recentEmptyCard: {
+    alignItems: "center",
+    padding: 18,
+    borderRadius: 16,
+    backgroundColor: "#FFFFFF",
+    borderWidth: 1,
+    borderColor: MavoraColors.divider,
+    gap: 4,
+  },
+  recentEmptyTitle: {
+    color: MavoraColors.textPrimary,
+    fontSize: 14,
+    fontWeight: "800",
+  },
+  recentEmptyCopy: {
+    color: MavoraColors.textSecondary,
+    fontSize: 12,
+    lineHeight: 17,
+    textAlign: "center",
+  },
+  olderSection: {
+    marginTop: 16,
+    gap: 12,
+  },
+  olderToggle: {
+    minHeight: 60,
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 11,
+    padding: 14,
+    borderRadius: 14,
+    backgroundColor: "#FFFFFF",
+    borderWidth: 1,
+    borderColor: MavoraColors.divider,
+  },
+  olderToggleCopy: { flex: 1 },
+  olderToggleTitle: {
+    color: MavoraColors.textPrimary,
+    fontSize: 13,
+    fontWeight: "800",
+  },
+  olderToggleCaption: {
+    marginTop: 2,
+    color: MavoraColors.textSecondary,
+    fontSize: 11,
+  },
+  olderGroup: { gap: 8 },
+  olderMonth: {
+    marginTop: 4,
+    color: MavoraColors.textSecondary,
+    fontSize: 11,
+    fontWeight: "800",
+    letterSpacing: 0.8,
+    textTransform: "uppercase",
   },
   loading: {
     minHeight: 220,

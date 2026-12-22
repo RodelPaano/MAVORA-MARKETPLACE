@@ -26,3 +26,28 @@ export interface MessageEntity {
   readonly isRead: boolean;
   readonly createdAt: Date;
 }
+
+export type ConversationSummaryEntity = {
+  id: string;
+  title: string;
+  lastMessage: string | null;
+  lastMessageAt: string | null;
+  unreadCount: number;
+  lastMessageIsMine: boolean;
+};
+
+export type ConversationMessageEntity = {
+  id: string;
+  senderId: string;
+  content: string;
+  createdAt: string;
+  status: "sent" | "delivered" | "read" | "deleted";
+};
+
+export type ConversationHeaderEntity = {
+  id: string;
+  businessName: string;
+  customerName: string;
+};
+
+export type MessageStatusEntity = "read" | "delivered" | "deleted";

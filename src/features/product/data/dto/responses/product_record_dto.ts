@@ -6,6 +6,14 @@ export type ProductImageDto = {
   sort_order: number;
 };
 
+export type ProductVideoDto = {
+  storage_path: string;
+  mime_type: string;
+  duration_seconds: number | string;
+  width: number | null;
+  height: number | null;
+};
+
 export type ProductBranchDto = {
   id: string;
   branch_name: string;
@@ -24,6 +32,8 @@ export type ProductBusinessDto = {
   contact_number: string | null;
   logo_url: string | null;
   status: string;
+  store_theme?: string | null;
+  store_font?: string | null;
 };
 
 export type ProductBranchOfferDto = {
@@ -69,6 +79,7 @@ export type ProductRecordDto = {
   status: string;
   details: Record<string, unknown> | null;
   product_images: ProductImageDto[] | null;
+  product_videos: RelatedDto<ProductVideoDto>;
   businesses: RelatedDto<ProductBusinessDto>;
   branch_products: ProductBranchOfferDto[] | null;
   product_variants: ProductVariantDto[] | null;

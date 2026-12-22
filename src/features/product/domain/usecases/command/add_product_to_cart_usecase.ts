@@ -23,7 +23,8 @@ export type AddProductToCartResult = {
  *     enough stock.
  *  4. Every required option group has a choice, and each choice belongs to its
  *     group. Single-choice groups accept only one value.
- *  5. Final unit price = variant/base price + option price adjustments.
+ *  5. Final unit price = variant/base price. Flavors and other choices do not
+ *     add to the selling price; a variant uses its own price.
  *
  * Only after all checks pass does it call the repository.
  */
@@ -80,20 +81,13 @@ export class AddProductToCartUseCase {
     const groupById = new Map(
       details.optionGroups.map((group) => [group.id, group]),
     );
-    const valueOwner = new Map<
-      string,
-      { groupId: string; priceAdjustment: number }
-    >();
+    const valueOwner = new Map<string, string>();
     for (const group of details.optionGroups) {
       for (const value of group.values) {
-        valueOwner.set(value.id, {
-          groupId: group.id,
-          priceAdjustment: value.priceAdjustment,
-        });
+        valueOwner.set(value.id, group.id);
       }
     }
 
-    let priceAdjustment = 0;
     for (const selection of selectedOptions) {
       const group = groupById.get(selection.groupId);
       if (!group) {
@@ -106,11 +100,9 @@ export class AddProductToCartUseCase {
       }
 
       for (const valueId of valueIds) {
-        const owner = valueOwner.get(valueId);
-        if (!owner || owner.groupId !== group.id) {
+        if (valueOwner.get(valueId) !== group.id) {
           throw ValidationError(`Invalid choice for ${group.name}.`);
         }
-        priceAdjustment += owner.priceAdjustment;
       }
     }
 
@@ -124,7 +116,6 @@ export class AddProductToCartUseCase {
       }
     }
 
-    unitPrice += priceAdjustment;
     if (stock < quantity) {
       throw ValidationError('Not enough stock for that quantity.');
     }

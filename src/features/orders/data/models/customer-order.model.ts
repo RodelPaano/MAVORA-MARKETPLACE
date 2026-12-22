@@ -5,6 +5,7 @@ export type CustomerOrderModel = {
   payment_status: string;
   payment_method: string;
   fulfillment_type: string;
+  business_id: string;
   subtotal: number | string;
   delivery_fee: number | string;
   total: number | string;
@@ -15,10 +16,16 @@ export type CustomerOrderModel = {
   order_payments: { payment_provider: string | null }[];
   order_items: {
     id: string;
+    product_id: string;
     product_name: string;
     quantity: number;
     unit_price: number | string;
     subtotal: number | string;
+    /** Product barcode and SKU, when the product has one. */
+    products?:
+      | { barcode: string | null; sku: string | null }
+      | { barcode: string | null; sku: string | null }[]
+      | null;
   }[];
 };
 

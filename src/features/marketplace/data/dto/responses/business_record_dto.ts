@@ -12,6 +12,9 @@ export type StoreBranchRecordDto = {
   barangay: string | null;
   municipality: string | null;
   province: string | null;
+  contact_number?: string | null;
+  delivery_enabled?: boolean | null;
+  pickup_enabled?: boolean | null;
   status: string;
 };
 

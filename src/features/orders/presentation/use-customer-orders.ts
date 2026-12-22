@@ -37,9 +37,14 @@ export function useCustomerOrders(customerId: string | undefined) {
   }, [customerId]);
 
   useEffect(() => {
-    setOrders([]);
-    void reload();
+    let active = true;
+    void Promise.resolve().then(() => {
+      if (!active) return;
+      setOrders([]);
+      return reload();
+    });
     return () => {
+      active = false;
       requestGeneration.current += 1;
     };
   }, [reload]);

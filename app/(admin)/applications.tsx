@@ -36,7 +36,13 @@ export default function AdminApplicationsScreen() {
   }, []);
 
   useEffect(() => {
-    void load();
+    let active = true;
+    void Promise.resolve().then(() => {
+      if (active) return load();
+    });
+    return () => {
+      active = false;
+    };
   }, [load]);
 
   const review = async (applicationId: string, status: "approved" | "rejected") => {

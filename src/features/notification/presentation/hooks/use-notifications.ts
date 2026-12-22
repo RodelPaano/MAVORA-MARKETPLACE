@@ -149,7 +149,13 @@ export function useNotifications() {
 
   // Initial load.
   useEffect(() => {
-    void load();
+    let active = true;
+    void Promise.resolve().then(() => {
+      if (active) return load();
+    });
+    return () => {
+      active = false;
+    };
   }, [load]);
 
   // Refresh when a realtime notification arrives for this user.

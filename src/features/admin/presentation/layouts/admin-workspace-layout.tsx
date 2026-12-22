@@ -53,7 +53,7 @@ function isActive(pathname: string, href: Href) {
 }
 
 export function AdminWorkspaceLayout({ children }: PropsWithChildren) {
-  const { colors } = useMavoraTheme();
+  const { colors, isDark } = useMavoraTheme();
   const router = useRouter();
   const pathname = usePathname();
   const { width } = useWindowDimensions();
@@ -213,7 +213,9 @@ export function AdminWorkspaceLayout({ children }: PropsWithChildren) {
             <View style={[styles.mobileDot, { backgroundColor: colors.admin }]} />
           </View>
         ) : null}
-        <View style={styles.routeContent}>{children}</View>
+        <View key={isDark ? "dark" : "light"} style={styles.routeContent}>
+          {children}
+        </View>
       </View>
       {!isDesktop ? (
         <Modal

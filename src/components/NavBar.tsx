@@ -12,6 +12,7 @@ import {
 
 import { MavoraLogo, MavoraMark } from "@/components/brand/mavora-logo";
 import { MavoraColors } from "@/constants/theme";
+import { useMavoraTheme } from "@/features/shared/presentation/theme/theme-provider";
 import { useAuth } from "@/features/auth/presentation/providers/auth-provider";
 import { useUnreadBadges } from "@/features/shared/presentation/unread-badges";
 
@@ -111,6 +112,7 @@ function MobileNavItem({
   isCompact: boolean;
   badge?: number;
 }) {
+  const { colors } = useMavoraTheme();
   const [scale] = useState(() => new Animated.Value(1));
 
   return (
@@ -136,7 +138,7 @@ function MobileNavItem({
         <Ionicons
           name={isActive ? item.activeIcon : item.icon}
           size={isCompact ? 18 : 20}
-          color={isActive ? MavoraColors.primary : "#8A817A"}
+          color={isActive ? colors.primary : colors.textSecondary}
         />
         <Badge count={badge} />
       </Animated.View>
@@ -171,6 +173,7 @@ export const NavBar = ({
   onBecomeSellerPress,
 }: NavBarProps) => {
   const router = useRouter();
+  const { colors } = useMavoraTheme();
   const { user } = useAuth();
   const { messages: unreadMessages, notifications: unreadNotifications, clearMessages, clearNotifications } =
     useUnreadBadges();
@@ -221,7 +224,7 @@ export const NavBar = ({
                   <Ionicons
                     name={isActive ? item.activeIcon : item.icon}
                     size={17}
-                    color={isActive ? MavoraColors.primary : "#8A817A"}
+                    color={isActive ? colors.primary : colors.textSecondary}
                   />
                   <Text
                     style={[
@@ -259,7 +262,7 @@ export const NavBar = ({
               <Ionicons
                 name="notifications-outline"
                 size={20}
-                color={MavoraColors.textPrimary}
+                color={colors.textPrimary}
               />
               <Badge count={unreadNotifications} tone="danger" />
             </Pressable>
@@ -310,6 +313,29 @@ export const NavBar = ({
               isCompact={isCompact}
             />
           ))}
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel={`Notifications${unreadNotifications > 0 ? `, ${unreadNotifications} unread` : ""}`}
+            onPress={openNotifications}
+            style={({ pressed }) => [
+              styles.mobileItem,
+              isCompact && styles.mobileItemCompact,
+              pressed && { opacity: 0.82 },
+            ]}>
+            <View style={[styles.mobileIconWrap, isCompact && styles.mobileIconWrapCompact]}>
+              <Ionicons
+                name="notifications-outline"
+                size={isCompact ? 18 : 20}
+                color={colors.textPrimary}
+              />
+              <Badge count={unreadNotifications} tone="danger" />
+            </View>
+            <Text
+              numberOfLines={1}
+              style={[styles.mobileLabel, isCompact && styles.mobileLabelCompact]}>
+              Alerts
+            </Text>
+          </Pressable>
         </View>
 
         <Pressable
@@ -352,13 +378,8 @@ export const NavBar = ({
  */
 export function MobileAppBar() {
   const router = useRouter();
+  const { colors } = useMavoraTheme();
   const { user } = useAuth();
-  const { notifications: unreadNotifications, clearNotifications } = useUnreadBadges();
-
-  const openNotifications = () => {
-    clearNotifications();
-    router.push(user ? "/notifications" : "/sign-in");
-  };
 
   return (
     <View style={styles.appBar}>
@@ -371,24 +392,11 @@ export function MobileAppBar() {
       <View style={styles.appBarActions}>
         <Pressable
           accessibilityRole="button"
-          accessibilityLabel={`Notifications${unreadNotifications > 0 ? `, ${unreadNotifications} unread` : ""}`}
-          onPress={openNotifications}
-          style={({ pressed }) => [styles.appBarIcon, pressed && { opacity: 0.7 }]}>
-          <Ionicons
-            name="notifications-outline"
-            size={19}
-            color={MavoraColors.textPrimary}
-          />
-          <Badge count={unreadNotifications} tone="danger" />
-        </Pressable>
-
-        <Pressable
-          accessibilityRole="button"
           accessibilityLabel="Open your profile"
           onPress={() => router.push(user ? "/profile" : "/sign-in")}
           style={({ pressed }) => [styles.appBarAvatar, pressed && { opacity: 0.7 }]}>
           {user ? (
-            <Text style={styles.appBarAvatarText}>
+            <Text style={[styles.appBarAvatarText, { color: colors.primary }]}>
               {(user.email ?? "U").trim().charAt(0).toUpperCase()}
             </Text>
           ) : (

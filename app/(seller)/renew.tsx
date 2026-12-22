@@ -1,9 +1,10 @@
 import { Ionicons } from "@expo/vector-icons";
 import * as ImagePicker from "expo-image-picker";
 import { useRouter } from "expo-router";
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import {
   ActivityIndicator,
+  Alert,
   Image,
   Pressable,
   RefreshControl,
@@ -32,6 +33,14 @@ const FEATURE_LABELS: Record<string, string> = {
   sales_reports: "Sales reports",
   inventory_alerts: "Low-stock alerts",
   analytics: "Analytics",
+  advanced_analytics: "Advanced analytics",
+  multi_branch_reports: "Branch comparison",
+  order_notifications: "Order notifications",
+  cancellation_notifications: "Cancellation alerts",
+  realtime_monitoring: "Real-time monitoring",
+  messaging: "Customer chat",
+  product_video: "Product videos",
+  store_customization: "Store customization",
 };
 
 const formatPrice = (value: number) =>
@@ -55,6 +64,8 @@ export default function SellerRenewScreen() {
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [sent, setSent] = useState(false);
+  const submitInFlightRef = useRef(false);
+  const [nowMs, setNowMs] = useState(0);
 
   const load = useCallback(async () => {
     setIsLoading(true);
@@ -66,6 +77,7 @@ export default function SellerRenewScreen() {
       ]);
       setContext(nextContext);
       setPlans(nextPlans);
+      setNowMs(Date.now());
       setSelectedPlanId(
         (current) => current ?? nextContext.currentPlanId ?? nextPlans[0]?.id ?? null,
       );
@@ -77,7 +89,13 @@ export default function SellerRenewScreen() {
   }, []);
 
   useEffect(() => {
-    void load();
+    let active = true;
+    void Promise.resolve().then(() => {
+      if (active) return load();
+    });
+    return () => {
+      active = false;
+    };
   }, [load]);
 
   const pickReceipt = async () => {
@@ -101,6 +119,20 @@ export default function SellerRenewScreen() {
 
   const submit = async () => {
     if (!context) return;
+    if (sent) {
+      Alert.alert(
+        "Payment already sent",
+        "Your renewal payment was already sent. Please wait for admin approval and do not send it again.",
+      );
+      return;
+    }
+    if (submitInFlightRef.current) {
+      Alert.alert(
+        "Payment already in progress",
+        "Please wait. Do not tap Send payment again.",
+      );
+      return;
+    }
     if (!selectedPlanId) {
       setError("Choose a plan first.");
       return;
@@ -109,6 +141,7 @@ export default function SellerRenewScreen() {
       setError("Attach a photo of your receipt.");
       return;
     }
+    submitInFlightRef.current = true;
     setIsSubmitting(true);
     setError(null);
     try {
@@ -125,8 +158,14 @@ export default function SellerRenewScreen() {
       setReference("");
       await load();
     } catch (cause) {
-      setError(cause instanceof Error ? cause.message : "Unable to send your payment.");
+      const message =
+        cause instanceof Error ? cause.message : "Unable to send your payment.";
+      setError(message);
+      if (/already have a payment|already active|already submitted|renew again|waiting for approval/i.test(message)) {
+        Alert.alert("Payment not sent again", message);
+      }
     } finally {
+      submitInFlightRef.current = false;
       setIsSubmitting(false);
     }
   };
@@ -140,7 +179,7 @@ export default function SellerRenewScreen() {
     context?.currentStatus === "active" &&
     periodEndTime !== null &&
     !Number.isNaN(periodEndTime) &&
-    periodEndTime > Date.now() + 7 * 24 * 60 * 60 * 1000;
+    periodEndTime > nowMs + 7 * 24 * 60 * 60 * 1000;
 
   return (
     <ScrollView
@@ -224,7 +263,7 @@ export default function SellerRenewScreen() {
         </View>
       ) : null}
 
-      {!pending && !alreadyActive ? (
+      {!pending && !alreadyActive && !sent ? (
         <>
           <Text style={styles.sectionTitle}>1. Choose a plan</Text>
           <View style={styles.list}>
@@ -253,7 +292,7 @@ export default function SellerRenewScreen() {
                     <Text style={styles.secondaryText}>{plan.description}</Text>
                   ) : null}
                   <Text style={styles.limitText}>
-                    {`Branches ${plan.branchLimit ?? "∞"} · Staff ${plan.staffLimit ?? "∞"} · Products ${plan.productLimit ?? "∞"} · Photos ${plan.productImageLimit ?? "∞"}`}
+                    {`Business ${plan.businessLimit ?? "∞"} · Branches ${plan.branchLimit ?? "∞"} · Staff ${plan.staffLimit ?? "∞"} · Products ${plan.productLimit ?? "∞"} · Photos ${plan.productImageLimit ?? "∞"}`}
                   </Text>
                   {plan.features.length ? (
                     <View style={styles.featureList}>

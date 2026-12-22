@@ -60,6 +60,8 @@ const getUnreadCountHandler = new GetUnreadCountHandler(getUnreadCountUseCase);
 
 // Register handlers
 export function setupNotificationContainer() {
+  if (commandBus.has(MarkReadCommand)) return;
+
   // Command Handlers
   commandBus.register(MarkReadCommand, markReadHandler);
   commandBus.register(MarkAllReadCommand, markAllReadHandler);

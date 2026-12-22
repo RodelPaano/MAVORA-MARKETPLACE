@@ -12,6 +12,9 @@ export type StoreBranchModel = {
   barangay: string | null;
   municipality: string | null;
   province: string | null;
+  contact_number: string | null;
+  delivery_enabled: boolean;
+  pickup_enabled: boolean;
 };
 
 export type StorefrontModel = BusinessModel & {

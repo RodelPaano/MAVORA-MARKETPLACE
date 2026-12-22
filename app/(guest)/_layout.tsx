@@ -1,5 +1,15 @@
 import { Stack } from 'expo-router';
+import { View } from 'react-native';
+
+import { useMavoraTheme } from '@/features/shared/presentation/theme/theme-provider';
 
 export default function GuestLayout() {
-  return <Stack screenOptions={{ headerShown: false }} />;
+  const { colors, isDark } = useMavoraTheme();
+  return (
+    <View
+      key={isDark ? 'dark' : 'light'}
+      style={{ flex: 1, backgroundColor: colors.background }}>
+      <Stack screenOptions={{ headerShown: false }} />
+    </View>
+  );
 }

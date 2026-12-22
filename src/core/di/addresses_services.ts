@@ -1,1 +1,2 @@
-export * from "@/features/addresses/data/datasources/addresses-data-source";
+// Compatibility facade. Screens and features must use the layered controller.
+export * from "@/features/addresses/presentation/controllers/addresses.controller";

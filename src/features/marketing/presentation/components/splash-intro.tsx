@@ -1,4 +1,5 @@
-import { useEffect, useRef } from "react";
+import { Ionicons } from "@expo/vector-icons";
+import { useEffect, useRef, useState } from "react";
 import {
   Animated,
   Platform,
@@ -15,6 +16,29 @@ import { MavoraColors } from "@/constants/theme";
 const web = Platform.OS === "web";
 const nativeDriver = !web;
 
+const businessTypes: {
+  label: string;
+  icon: keyof typeof Ionicons.glyphMap;
+}[] = [
+  { label: "Food and drinks", icon: "restaurant-outline" },
+  { label: "Grocery and retail", icon: "storefront-outline" },
+  { label: "Pharmacy and health", icon: "medkit-outline" },
+  { label: "Hardware and construction", icon: "hammer-outline" },
+  { label: "Clothing and apparel", icon: "shirt-outline" },
+  { label: "Electronics and gadgets", icon: "phone-portrait-outline" },
+  { label: "Beauty and personal care", icon: "sparkles-outline" },
+  { label: "Pet supplies", icon: "paw-outline" },
+  { label: "Auto parts and motor shop", icon: "car-sport-outline" },
+  { label: "Furniture and home", icon: "bed-outline" },
+  { label: "School and office supplies", icon: "school-outline" },
+  { label: "Sports and fitness", icon: "barbell-outline" },
+  { label: "Jewelry and accessories", icon: "diamond-outline" },
+  { label: "Farm and agriculture", icon: "leaf-outline" },
+  { label: "Water refilling and drinks", icon: "water-outline" },
+  { label: "Vape and smoke shop", icon: "cloud-outline" },
+  { label: "General products", icon: "cube-outline" },
+];
+
 type SplashIntroProps = {
   onFinish(): void;
 };
@@ -25,17 +49,23 @@ type SplashIntroProps = {
  * progress bar fills. Tap anywhere to skip.
  */
 export function SplashIntro({ onFinish }: SplashIntroProps) {
-  const { width } = useWindowDimensions();
-  const compact = width < 520;
+  const { width, height } = useWindowDimensions();
+  const compact = width < 520 || height < 720;
+  const tiny = width < 360;
+  const iconSize = tiny ? 22 : compact ? 24 : 27;
+  const iconGap = tiny ? 5 : compact ? 6 : 8;
+  const iconsMaxWidth = Math.min(width - 40, compact ? 292 : 340);
 
-  const fade = useRef(new Animated.Value(0)).current;
-  const markScale = useRef(new Animated.Value(0.55)).current;
-  const markFade = useRef(new Animated.Value(0)).current;
-  const copyFade = useRef(new Animated.Value(0)).current;
-  const copySlide = useRef(new Animated.Value(18)).current;
-  const ringOne = useRef(new Animated.Value(0)).current;
-  const ringTwo = useRef(new Animated.Value(0)).current;
-  const bar = useRef(new Animated.Value(0)).current;
+  const [fade] = useState(() => new Animated.Value(0));
+  const [markScale] = useState(() => new Animated.Value(0.55));
+  const [markFade] = useState(() => new Animated.Value(0));
+  const [copyFade] = useState(() => new Animated.Value(0));
+  const [copySlide] = useState(() => new Animated.Value(18));
+  const [iconsFade] = useState(() => new Animated.Value(0));
+  const [iconsSlide] = useState(() => new Animated.Value(12));
+  const [ringOne] = useState(() => new Animated.Value(0));
+  const [ringTwo] = useState(() => new Animated.Value(0));
+  const [bar] = useState(() => new Animated.Value(0));
   const doneRef = useRef(false);
   const finishRef = useRef<() => void>(() => {});
 
@@ -76,6 +106,18 @@ export function SplashIntro({ onFinish }: SplashIntroProps) {
         toValue: 0,
         duration: 560,
         delay: 380,
+        useNativeDriver: nativeDriver,
+      }),
+      Animated.timing(iconsFade, {
+        toValue: 1,
+        duration: 520,
+        delay: 620,
+        useNativeDriver: nativeDriver,
+      }),
+      Animated.timing(iconsSlide, {
+        toValue: 0,
+        duration: 520,
+        delay: 620,
         useNativeDriver: nativeDriver,
       }),
       Animated.timing(bar, {
@@ -121,6 +163,8 @@ export function SplashIntro({ onFinish }: SplashIntroProps) {
     copyFade,
     copySlide,
     fade,
+    iconsFade,
+    iconsSlide,
     markFade,
     markScale,
     onFinish,
@@ -153,7 +197,7 @@ export function SplashIntro({ onFinish }: SplashIntroProps) {
               styles.markWrap,
               { opacity: markFade, transform: [{ scale: markScale }] },
             ]}>
-            <MavoraMark size={compact ? 96 : 118} />
+            <MavoraMark size={compact ? 84 : 118} />
           </Animated.View>
         </View>
 
@@ -162,7 +206,40 @@ export function SplashIntro({ onFinish }: SplashIntroProps) {
             styles.copy,
             { opacity: copyFade, transform: [{ translateY: copySlide }] },
           ]}>
-          <MavoraWordmark size={compact ? 34 : 42} />
+          <MavoraWordmark size={compact ? 32 : 42} />
+
+          <Animated.View
+            accessibilityLabel="Business types on MAVORA"
+            style={[
+              styles.businessRow,
+              {
+                maxWidth: iconsMaxWidth,
+                gap: iconGap,
+                opacity: iconsFade,
+                transform: [{ translateY: iconsSlide }],
+              },
+            ]}>
+            {businessTypes.map((item) => (
+              <View
+                key={item.label}
+                accessibilityLabel={item.label}
+                style={[
+                  styles.businessChip,
+                  {
+                    width: iconSize + 12,
+                    height: iconSize + 12,
+                    borderRadius: (iconSize + 12) / 2,
+                  },
+                ]}>
+                <Ionicons
+                  name={item.icon}
+                  size={iconSize * 0.58}
+                  color={MavoraColors.primary}
+                />
+              </View>
+            ))}
+          </Animated.View>
+
           <Text style={styles.tagline}>Your local market, on your phone</Text>
         </Animated.View>
 
@@ -217,10 +294,10 @@ const styles = StyleSheet.create({
     left: -120,
     backgroundColor: "rgba(31, 122, 92, 0.08)",
   },
-  content: { alignItems: "center", gap: 26 },
+  content: { alignItems: "center", gap: 22 },
   markStage: {
-    width: 220,
-    height: 220,
+    width: 200,
+    height: 200,
     alignItems: "center",
     justifyContent: "center",
   },
@@ -250,7 +327,21 @@ const styles = StyleSheet.create({
       },
     }),
   },
-  copy: { alignItems: "center", gap: 6 },
+  copy: { alignItems: "center", gap: 8 },
+  businessRow: {
+    flexDirection: "row",
+    flexWrap: "wrap",
+    alignItems: "center",
+    justifyContent: "center",
+    marginTop: 2,
+  },
+  businessChip: {
+    alignItems: "center",
+    justifyContent: "center",
+    borderWidth: 1,
+    borderColor: "#EFE8E1",
+    backgroundColor: "rgba(255, 255, 255, 0.86)",
+  },
   tagline: {
     color: MavoraColors.textSecondary,
     fontSize: 13,

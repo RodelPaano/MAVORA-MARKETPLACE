@@ -1,5 +1,6 @@
 import { AppTables } from "@/core/constants/app-tables";
-import { mapError } from "@/core/errors/app-error";
+import { RateLimitExceededError, mapError } from "@/core/errors/app-error";
+import { AppRateLimits } from "@/core/network/rate-limiter";
 import { requireSupabase } from "@/core/services/supabase-service";
 import type { AddressRecordDto } from "@/features/addresses/data/dto/responses/address-dto";
 import type { CustomerAddressRecord } from "@/features/addresses/data/models/customer-address.model";
@@ -171,6 +172,9 @@ export async function createCustomerAddress(
   customerId: string,
   input: CustomerAddressInput,
 ): Promise<void> {
+  if (!AppRateLimits.sensitiveActions.tryRegister(`address:${customerId}`)) {
+    throw RateLimitExceededError();
+  }
   validate(input);
   await dataSource.createAddress(customerId, input);
 }
@@ -180,6 +184,9 @@ export async function updateCustomerAddress(
   addressId: string,
   input: CustomerAddressInput,
 ): Promise<void> {
+  if (!AppRateLimits.sensitiveActions.tryRegister(`address:${customerId}`)) {
+    throw RateLimitExceededError();
+  }
   validate(input);
   await dataSource.updateAddress(customerId, addressId, input);
 }
@@ -188,6 +195,9 @@ export async function deleteCustomerAddress(
   customerId: string,
   addressId: string,
 ): Promise<void> {
+  if (!AppRateLimits.sensitiveActions.tryRegister(`address:${customerId}`)) {
+    throw RateLimitExceededError();
+  }
   await dataSource.deleteAddress(customerId, addressId);
 }
 
@@ -195,6 +205,9 @@ export async function setDefaultCustomerAddress(
   customerId: string,
   addressId: string,
 ): Promise<void> {
+  if (!AppRateLimits.sensitiveActions.tryRegister(`address:${customerId}`)) {
+    throw RateLimitExceededError();
+  }
   await dataSource.setDefault(customerId, addressId);
 }
 

@@ -35,8 +35,10 @@ export default function FavoritesScreen() {
   const [isLoading, setIsLoading] = useState(Boolean(user?.id));
   const [error, setError] = useState<string | null>(null);
 
+  const userId = user?.id;
+
   const load = useCallback(async () => {
-    if (!user?.id) {
+    if (!userId) {
       setProducts([]);
       setStores([]);
       setIsLoading(false);
@@ -46,8 +48,8 @@ export default function FavoritesScreen() {
     setError(null);
     try {
       const [productRows, storeRows] = await Promise.all([
-        fetchFavoriteProducts(user.id),
-        fetchFavoriteStores(user.id),
+        fetchFavoriteProducts(userId),
+        fetchFavoriteStores(userId),
       ]);
       setProducts(productRows);
       setStores(storeRows);
@@ -56,7 +58,7 @@ export default function FavoritesScreen() {
     } finally {
       setIsLoading(false);
     }
-  }, [user?.id]);
+  }, [userId]);
 
   const handleProductFavoriteChange = useCallback(
     (productId: string, isFavorite: boolean) => {
@@ -77,7 +79,13 @@ export default function FavoritesScreen() {
   );
 
   useEffect(() => {
-    void load();
+    let active = true;
+    void Promise.resolve().then(() => {
+      if (active) return load();
+    });
+    return () => {
+      active = false;
+    };
   }, [load]);
 
   const renderProducts = () => {

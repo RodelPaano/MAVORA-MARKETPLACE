@@ -100,8 +100,15 @@ export function UnreadBadgesProvider({ children }: PropsWithChildren) {
 
   // Load on sign-in and reload after every route change.
   useEffect(() => {
-    void refreshMessages();
-    void refreshNotifications();
+    let active = true;
+    void Promise.resolve().then(() => {
+      if (!active) return;
+      void refreshMessages();
+      void refreshNotifications();
+    });
+    return () => {
+      active = false;
+    };
   }, [pathname, refreshMessages, refreshNotifications]);
 
   // Reload when the app comes back to the foreground.

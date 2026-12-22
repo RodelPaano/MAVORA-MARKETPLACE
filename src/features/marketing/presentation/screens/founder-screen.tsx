@@ -79,7 +79,7 @@ export default function FounderScreen() {
             </View>
           </Reveal>
 
-          <View style={styles.heroCopy}>
+          <View style={[styles.heroCopy, !twoColumns && styles.stackFull]}>
             <Reveal delay={70} distance={12}>
               <Text style={styles.eyebrow}>WHO BUILT THIS APP</Text>
             </Reveal>
@@ -203,7 +203,7 @@ export default function FounderScreen() {
         </View>
 
         <View style={styles.contactBand}>
-          <View style={styles.contactCopy}>
+          <View style={[styles.contactCopy, !twoColumns && styles.stackFull]}>
             <Text style={styles.contactTitle}>Need help with MAVORA?</Text>
             <Text style={styles.contactBody}>
               Send a message for bugs, seller questions or feedback on the product.
@@ -232,6 +232,7 @@ export default function FounderScreen() {
 const styles = StyleSheet.create({
   page: { flex: 1, backgroundColor: MavoraColors.background },
   scroll: { flexGrow: 1 },
+  stackFull: { flex: 1, flexBasis: "100%", width: "100%", minWidth: 0 },
   pressed: { opacity: 0.75 },
 
   hero: {

@@ -1,6 +1,10 @@
 import { mapError } from '@/core/errors/app-error';
 import { productUseCases } from '@/core/di/product_usecases';
-import type { ProductDetailsEntity, ProductEntity } from '../../domain/entities/product_entity';
+import type {
+  MarketplaceFeedEntity,
+  ProductDetailsEntity,
+  ProductEntity,
+} from '../../domain/entities/product_entity';
 import type {
   AddProductToCartInput,
   SearchProductsInput,
@@ -19,6 +23,20 @@ export class ProductController {
       return {
         success: true,
         data: await productUseCases.searchProducts.execute(input),
+      };
+    } catch (error) {
+      return { success: false, error: mapError(error).message };
+    }
+  }
+
+  /** Rotating marketplace feed. `seed` should be new on every refresh. */
+  static async getMarketplaceFeed(
+    seed: string,
+  ): Promise<ProductControllerResult<MarketplaceFeedEntity | null>> {
+    try {
+      return {
+        success: true,
+        data: await productUseCases.getMarketplaceFeed.execute(seed),
       };
     } catch (error) {
       return { success: false, error: mapError(error).message };

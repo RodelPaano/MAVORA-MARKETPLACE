@@ -85,8 +85,10 @@ export default function AddressesScreen() {
   const [isFormOpen, setIsFormOpen] = useState(false);
   const [form, setForm] = useState<FormState>(emptyForm);
 
+  const userId = user?.id;
+
   const load = useCallback(async () => {
-    if (!user?.id) {
+    if (!userId) {
       setAddresses([]);
       setIsLoading(false);
       return;
@@ -94,16 +96,22 @@ export default function AddressesScreen() {
     setIsLoading(true);
     setError(null);
     try {
-      setAddresses(await fetchCustomerAddresses(user.id));
+      setAddresses(await fetchCustomerAddresses(userId));
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : "Unable to load your addresses.");
     } finally {
       setIsLoading(false);
     }
-  }, [user?.id]);
+  }, [userId]);
 
   useEffect(() => {
-    void load();
+    let active = true;
+    void Promise.resolve().then(() => {
+      if (active) return load();
+    });
+    return () => {
+      active = false;
+    };
   }, [load]);
 
   const openCreate = () => {
@@ -126,7 +134,7 @@ export default function AddressesScreen() {
     setForm(emptyForm);
   };
 
-  const useCurrentLocation = async () => {
+  const applyCurrentLocation = async () => {
     setIsLocating(true);
     setError(null);
     try {
@@ -271,7 +279,7 @@ export default function AddressesScreen() {
 
             <Pressable
               disabled={isLocating}
-              onPress={() => void useCurrentLocation()}
+              onPress={() => void applyCurrentLocation()}
               style={styles.locationButton}>
               {isLocating ? (
                 <ActivityIndicator size="small" color={MavoraColors.secondary} />

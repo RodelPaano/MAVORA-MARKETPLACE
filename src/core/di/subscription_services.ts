@@ -1,2 +1,2 @@
-export * from "@/features/subscription/data/datasources/seller-subscription-data-source";
-export * from "@/features/subscription/data/datasources/seller-renewal-data-source";
+// Compatibility facade. Screens and features must use the layered controller.
+export * from "@/features/subscription/presentation/controllers/subscription.controller";

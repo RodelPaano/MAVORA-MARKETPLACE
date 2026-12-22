@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 
 import { isSupabaseConfigured } from '@/core/config/environment';
 import { fetchCategories, type Category } from '@/features/marketplace/presentation/controllers/category.controller';
@@ -13,10 +13,23 @@ export type MarketplaceFallback = {
   products: ProductEntity[];
 };
 
-export function useMarketplace(fallback: MarketplaceFallback) {
+function createFeedSeed(customerId: string | undefined) {
+  // Use customerId for consistent ordering on refresh,
+  // but different customers get different order.
+  // If no customerId (guest), use a stable hash so guests see same order.
+  const id = customerId ?? 'guest';
+  return id;
+}
+
+export function useMarketplace(
+  fallback: MarketplaceFallback,
+  customerId?: string | null,
+) {
   const [categories, setCategories] = useState(fallback.categories);
   const [businesses, setBusinesses] = useState(fallback.businesses);
   const [products, setProducts] = useState(fallback.products);
+  const [popularProducts, setPopularProducts] = useState<ProductEntity[]>([]);
+  const feedSupportedRef = useRef(true);
   const [isLoading, setIsLoading] = useState(isSupabaseConfigured);
   const [error, setError] = useState<string | null>(
     isSupabaseConfigured
@@ -24,13 +37,35 @@ export function useMarketplace(fallback: MarketplaceFallback) {
       : 'Marketplace data is unavailable because Supabase is not configured.',
   );
 
+  const fetchProducts = useCallback(async (): Promise<{
+    products: ProductEntity[];
+    popularProducts: ProductEntity[];
+  }> => {
+    if (feedSupportedRef.current) {
+      const feedResult = await ProductController.getMarketplaceFeed(createFeedSeed(customerId ?? undefined));
+      if (feedResult.success && feedResult.data) {
+        return {
+          products: feedResult.data.products,
+          popularProducts: feedResult.data.popularProducts,
+        };
+      }
+      // The ranking RPC is not available yet. Keep the old product list.
+      feedSupportedRef.current = false;
+    }
+    const fallbackResult = await ProductController.searchProducts();
+    if (!fallbackResult.success) {
+      throw new Error(fallbackResult.error || 'Unable to load marketplace products.');
+    }
+    return { products: fallbackResult.data, popularProducts: [] };
+  }, [customerId]);
+
   const fetchMarketplaceData = useCallback(async () => {
     if (!isSupabaseConfigured) return;
     try {
       const [categoriesResult, businessesResult, productsResult] = await Promise.allSettled([
         fetchCategories(),
         BusinessController.getActiveBusinesses(),
-        ProductController.searchProducts(),
+        fetchProducts(),
       ]);
 
       const failures: string[] = [];
@@ -59,11 +94,8 @@ export function useMarketplace(fallback: MarketplaceFallback) {
       }
 
       if (productsResult.status === 'fulfilled') {
-        if (productsResult.value.success) {
-          setProducts(productsResult.value.data);
-        } else {
-          failures.push(productsResult.value.error);
-        }
+        setProducts(productsResult.value.products);
+        setPopularProducts(productsResult.value.popularProducts);
       } else {
         failures.push(
           productsResult.reason instanceof Error
@@ -76,7 +108,7 @@ export function useMarketplace(fallback: MarketplaceFallback) {
     } finally {
       setIsLoading(false);
     }
-  }, []);
+  }, [fetchProducts]);
 
   const reload = useCallback(async () => {
     if (!isSupabaseConfigured) {
@@ -94,7 +126,15 @@ export function useMarketplace(fallback: MarketplaceFallback) {
   }, [fetchMarketplaceData]);
 
   return useMemo(
-    () => ({ categories, businesses, products, isLoading, error, reload }),
-    [categories, businesses, products, isLoading, error, reload],
+    () => ({
+      categories,
+      businesses,
+      products,
+      popularProducts,
+      isLoading,
+      error,
+      reload,
+    }),
+    [categories, businesses, products, popularProducts, isLoading, error, reload, customerId],
   );
 }

@@ -1,8 +1,9 @@
 import { Ionicons } from "@expo/vector-icons";
 import { useRouter } from "expo-router";
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import {
   ActivityIndicator,
+  Alert,
   Pressable,
   RefreshControl,
   ScrollView,
@@ -28,7 +29,10 @@ const statusColor = (status: SellerApplication["status"]) => {
 
 export default function ApplySellerScreen() {
   const router = useRouter();
-  const { user, session } = useAuth();
+  const { user, session, role, canAccessSeller } = useAuth();
+  const isAlreadySeller =
+    role === "seller" || role === "admin" || canAccessSeller;
+  const submitInFlightRef = useRef(false);
   const [applications, setApplications] = useState<SellerApplication[]>([]);
   const [isLoading, setIsLoading] = useState(Boolean(user?.id));
   const [isSubmitting, setIsSubmitting] = useState(false);
@@ -56,7 +60,13 @@ export default function ApplySellerScreen() {
   }, [session]);
 
   useEffect(() => {
-    void load();
+    let active = true;
+    void Promise.resolve().then(() => {
+      if (active) return load();
+    });
+    return () => {
+      active = false;
+    };
   }, [load]);
 
   const pending = applications.find((application) => application.status === "pending");
@@ -67,6 +77,41 @@ export default function ApplySellerScreen() {
       router.push("/sign-in");
       return;
     }
+    if (isAlreadySeller) {
+      Alert.alert(
+        "Seller account already exists",
+        "You already have a seller account. You can add branches from your seller workspace, but you cannot apply again for another business type.",
+      );
+      return;
+    }
+    if (pending) {
+      Alert.alert(
+        "Application already pending",
+        "You already have one application in review. Wait for the decision before you send another.",
+      );
+      return;
+    }
+    if (submitInFlightRef.current) {
+      Alert.alert(
+        "Application already in progress",
+        "Please wait. Do not tap Send application again.",
+      );
+      return;
+    }
+    if (businessName.trim().length < 2) {
+      Alert.alert("Check your application", "Enter your business name.");
+      return;
+    }
+    if (!businessType.trim()) {
+      Alert.alert("Check your application", "Enter your business type.");
+      return;
+    }
+    if (!contactNumber.trim()) {
+      Alert.alert("Check your application", "Enter your contact number.");
+      return;
+    }
+
+    submitInFlightRef.current = true;
     setIsSubmitting(true);
     setError(null);
     try {
@@ -80,10 +125,20 @@ export default function ApplySellerScreen() {
       setBusinessType("");
       setDescription("");
       setContactNumber("");
+      Alert.alert(
+        "Application sent",
+        "Wait for the team to review your application.",
+      );
       await load();
     } catch (cause) {
-      setError(cause instanceof Error ? cause.message : "Unable to send your application.");
+      const message =
+        cause instanceof Error ? cause.message : "Unable to send your application.";
+      setError(message);
+      if (/already|pending|too many|seller account/i.test(message)) {
+        Alert.alert("Application not sent", message);
+      }
     } finally {
+      submitInFlightRef.current = false;
       setIsSubmitting(false);
     }
   };
@@ -148,7 +203,22 @@ export default function ApplySellerScreen() {
         </View>
       ) : null}
 
-      {pending ? (
+      {isAlreadySeller ? (
+        <View style={styles.formCard}>
+          <Text style={styles.cardTitle}>You already have a seller account</Text>
+          <Text style={styles.secondaryText}>
+            One account can manage one business type. You cannot send another seller
+            application for a different business type. You can add branches in your
+            seller workspace instead.
+          </Text>
+          <Pressable
+            accessibilityRole="button"
+            onPress={() => router.replace("/seller-dashboard")}
+            style={styles.primaryButton}>
+            <Text style={styles.primaryButtonText}>Open seller workspace</Text>
+          </Pressable>
+        </View>
+      ) : pending ? (
         <Text style={styles.secondaryText}>
           You already have one application in review. Wait for that decision before you send
           another.

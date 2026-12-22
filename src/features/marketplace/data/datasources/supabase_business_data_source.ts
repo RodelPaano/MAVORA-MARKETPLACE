@@ -51,7 +51,9 @@ export class SupabaseBusinessDataSource implements BusinessDataSource {
           contact_number,
           logo_url,
           status,
-          branches(id, branch_name, address, barangay, municipality, province, status)
+          store_theme,
+          store_font,
+          branches(id, branch_name, address, barangay, municipality, province, contact_number, delivery_enabled, pickup_enabled, status)
         `)
         .eq('id', businessId)
         .in('status', ['trial', 'active'])
@@ -60,22 +62,9 @@ export class SupabaseBusinessDataSource implements BusinessDataSource {
       if (error) throw error;
       if (!data) return null;
 
-      // Store look columns come from migration 0058. If the database does not
-      // have them yet, keep the default look instead of hiding the store.
-      let look: { store_theme?: string | null; store_font?: string | null } = {};
-      const lookResult = await requireSupabase()
-        .from(AppTables.businesses)
-        .select('store_theme, store_font')
-        .eq('id', businessId)
-        .maybeSingle();
-      if (!lookResult.error && lookResult.data) {
-        look = lookResult.data as { store_theme?: string | null; store_font?: string | null };
-      }
-
-      return mapStorefrontRecordToModel({
-        ...(data as StorefrontRecordDto),
-        ...look,
-      });
+      // The saved seller theme and font come from the same business row so the
+      // storefront always follows the latest saved customization.
+      return mapStorefrontRecordToModel(data as StorefrontRecordDto);
     } catch (error) {
       throw mapError(error);
     }

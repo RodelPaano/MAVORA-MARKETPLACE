@@ -7,6 +7,7 @@ export type { BusinessMember } from "@/features/seller/data/models/business-memb
 import type { IBusinessMemberDataSource } from "@/features/seller/data/datasources/i-business-member-data-source";
 
 import type {
+  BusinessMemberBranchRecordDto,
   BusinessMemberProfileDto,
   BusinessMemberRecordDto,
 } from "@/features/seller/data/dto/responses/business_member_record_dto";
@@ -17,31 +18,60 @@ function firstProfile(
   return Array.isArray(profile) ? profile[0] ?? null : profile;
 }
 
+function firstBranch(
+  branch: BusinessMemberBranchRecordDto["branches"],
+): { branch_name: string } | null {
+  return Array.isArray(branch) ? branch[0] ?? null : branch;
+}
+
 /** Supabase operations for business members. */
 export class BusinessMemberDataSource implements IBusinessMemberDataSource {
   async fetchMembers(businessId: string): Promise<BusinessMember[]> {
     try {
-      const { data, error } = await requireSupabase()
-        .from(AppTables.businessMembers)
-        .select("id, profile_id, role, created_at, profiles(full_name, avatar_url)")
-        .eq("business_id", businessId)
-        .order("created_at", { ascending: true });
+      const client = requireSupabase();
+      const [membersResult, branchesResult] = await Promise.all([
+        client
+          .from(AppTables.businessMembers)
+          .select(
+            "id, profile_id, role, staff_type, display_name, status, created_at, profiles(full_name, avatar_url)",
+          )
+          .eq("business_id", businessId)
+          .order("created_at", { ascending: true }),
+        client
+          .from(AppTables.staffBranches)
+          .select("business_member_id, branch_id, branches(branch_name)")
+          .eq("business_id", businessId),
+      ]);
 
-      if (error) throw error;
+      if (membersResult.error) throw membersResult.error;
+      if (branchesResult.error) throw branchesResult.error;
 
-      return ((data ?? []) as BusinessMemberRecordDto[]).map((record) => {
+      const branchesByMember = new Map<string, { id: string; name: string }[]>();
+      for (const row of (branchesResult.data ?? []) as BusinessMemberBranchRecordDto[]) {
+        const branch = firstBranch(row.branches);
+        if (!branch) continue;
+        const list = branchesByMember.get(row.business_member_id) ?? [];
+        list.push({ id: row.branch_id, name: branch.branch_name });
+        branchesByMember.set(row.business_member_id, list);
+      }
+
+      return ((membersResult.data ?? []) as BusinessMemberRecordDto[]).map((record) => {
         const profile = firstProfile(record.profiles);
-        if (!profile) {
-          throw new Error("A business member profile could not be loaded.");
-        }
+        const displayName =
+          record.display_name?.trim() ||
+          profile?.full_name?.trim() ||
+          (record.staff_type === "pos" ? "POS staff" : "Staff");
 
         return {
           id: record.id,
-          profileId: record.profile_id,
+          profileId: record.profile_id ?? null,
           role: record.role,
-          fullName: profile.full_name,
-          avatarUrl: profile.avatar_url,
+          staffType: record.staff_type ?? "personal",
+          status: record.status ?? "active",
+          fullName: displayName,
+          avatarUrl: profile?.avatar_url ?? null,
           createdAt: record.created_at,
+          branches: branchesByMember.get(record.id) ?? [],
         };
       });
     } catch (error) {
@@ -101,4 +131,3 @@ export async function removeBusinessMember(
 ): Promise<void> {
   await dataSource.removeMember(businessId, profileId);
 }
-

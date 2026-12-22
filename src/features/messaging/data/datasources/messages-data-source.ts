@@ -1,6 +1,6 @@
 import { AppRpc, AppTables } from "@/core/constants/app-tables";
 import { mapError } from "@/core/errors/app-error";
-import { requireSupabase } from "@/core/services/supabase-service";
+import { guardedRpc, requireSupabase } from "@/core/services/supabase-service";
 import type {
   CustomerConversationRowDto as RawCustomerConversationRow,
   SellerConversationRowDto as RawSellerConversationRow,
@@ -40,16 +40,31 @@ function toMessage(row: RawMessageRow): ConversationMessage {
 export class MessagesDataSource implements IMessagesDataSource {
   async fetchCustomerConversations(customerId: string): Promise<ConversationSummary[]> {
     try {
-      const { data, error } = await requireSupabase()
+      const client = requireSupabase();
+      const baseSelect =
+        "id, customer_id, last_message, last_message_at, last_message_sender_id, unread_count_customer, businesses(business_name)";
+      let result: { data: RawCustomerConversationRow[] | null; error: unknown } = await client
         .from(AppTables.conversations)
-        .select(
-          "id, customer_id, last_message, last_message_at, last_message_sender_id, unread_count_customer, businesses(business_name)",
-        )
+        .select(`${baseSelect}, archived_by_customer, deleted_by_customer`)
         .eq("customer_id", customerId)
+        .eq("archived_by_customer", false)
+        .eq("deleted_by_customer", false)
         .order("last_message_at", { ascending: false, nullsFirst: false })
         .order("created_at", { ascending: false })
         .limit(50);
 
+      // Before migration 0058 adds the viewer flags, show the full inbox.
+      if (result.error) {
+        result = await client
+          .from(AppTables.conversations)
+          .select(baseSelect)
+          .eq("customer_id", customerId)
+          .order("last_message_at", { ascending: false, nullsFirst: false })
+          .order("created_at", { ascending: false })
+          .limit(50);
+      }
+
+      const { data, error } = result;
       if (error) throw error;
 
       return ((data ?? []) as unknown as RawCustomerConversationRow[]).map((row) => {
@@ -77,22 +92,36 @@ export class MessagesDataSource implements IMessagesDataSource {
     if (!businessIds.length) return [];
     try {
       const client = requireSupabase();
-      const { data, error } = await client
+      const baseSelect =
+        "id, customer_id, last_message, last_message_at, last_message_sender_id, unread_count_seller";
+      let result: { data: RawSellerConversationRow[] | null; error: unknown } = await client
         .from(AppTables.conversations)
-        .select(
-          "id, customer_id, last_message, last_message_at, last_message_sender_id, unread_count_seller",
-        )
+        .select(`${baseSelect}, archived_by_seller, deleted_by_seller`)
         .in("business_id", businessIds)
+        .eq("archived_by_seller", false)
+        .eq("deleted_by_seller", false)
         .order("last_message_at", { ascending: false, nullsFirst: false })
         .order("created_at", { ascending: false })
         .limit(50);
 
+      // Before migration 0058 adds the viewer flags, show the full inbox.
+      if (result.error) {
+        result = await client
+          .from(AppTables.conversations)
+          .select(baseSelect)
+          .in("business_id", businessIds)
+          .order("last_message_at", { ascending: false, nullsFirst: false })
+          .order("created_at", { ascending: false })
+          .limit(50);
+      }
+
+      const { data, error } = result;
       if (error) throw error;
 
       const rows = (data ?? []) as unknown as RawSellerConversationRow[];
       if (!rows.length) return [];
 
-      const { data: people, error: peopleError } = await client.rpc(
+      const { data: people, error: peopleError } = await guardedRpc(
         AppRpc.getBusinessCustomers,
         { p_business_ids: [...businessIds], p_limit: 500 },
       );
@@ -141,7 +170,7 @@ export class MessagesDataSource implements IMessagesDataSource {
         ? row.businesses[0] ?? null
         : row.businesses;
 
-      const { data: customers } = await client.rpc(AppRpc.getBusinessCustomers, {
+      const { data: customers } = await guardedRpc(AppRpc.getBusinessCustomers, {
         p_business_ids: [row.business_id],
         p_limit: 500,
       });
@@ -211,7 +240,7 @@ export class MessagesDataSource implements IMessagesDataSource {
 
   async markConversationRead(conversationId: string): Promise<void> {
     try {
-      const { error } = await requireSupabase().rpc(AppRpc.markConversationRead, {
+      const { error } = await guardedRpc(AppRpc.markConversationRead, {
         p_conversation_id: conversationId,
       });
       if (error) throw error;
@@ -222,7 +251,29 @@ export class MessagesDataSource implements IMessagesDataSource {
 
   async markMessagesDelivered(conversationId: string): Promise<void> {
     try {
-      const { error } = await requireSupabase().rpc(AppRpc.markMessagesDelivered, {
+      const { error } = await guardedRpc(AppRpc.markMessagesDelivered, {
+        p_conversation_id: conversationId,
+      });
+      if (error) throw error;
+    } catch (error) {
+      throw mapError(error);
+    }
+  }
+
+  async markConversationArchive(conversationId: string): Promise<void> {
+    try {
+      const { error } = await guardedRpc(AppRpc.markConversationArchive, {
+        p_conversation_id: conversationId,
+      });
+      if (error) throw error;
+    } catch (error) {
+      throw mapError(error);
+    }
+  }
+
+  async markConversationDelete(conversationId: string): Promise<void> {
+    try {
+      const { error } = await guardedRpc(AppRpc.markConversationDelete, {
         p_conversation_id: conversationId,
       });
       if (error) throw error;
@@ -233,7 +284,7 @@ export class MessagesDataSource implements IMessagesDataSource {
 
   async toggleMessageDelete(conversationId: string, messageId: string): Promise<void> {
     try {
-      const { error } = await requireSupabase().rpc(AppRpc.toggleMessageDelete, {
+      const { error } = await guardedRpc(AppRpc.toggleMessageDelete, {
         p_conversation_id: conversationId,
         p_message_id: messageId,
       });
@@ -249,7 +300,7 @@ export class MessagesDataSource implements IMessagesDataSource {
     status: string,
   ): Promise<void> {
     try {
-      const { error } = await requireSupabase().rpc(AppRpc.updateMessageStatus, {
+      const { error } = await guardedRpc(AppRpc.updateMessageStatus, {
         p_conversation_id: conversationId,
         p_message_ids: messageIds,
         p_status: status,
@@ -337,7 +388,7 @@ export async function editMessage(
 
 /** Marks conversation as archived for the viewer. */
 export async function markConversationArchive(conversationId: string): Promise<void> {
-  await dataSource.updateMessageStatus(conversationId, [], "deleted");
+  await dataSource.markConversationArchive(conversationId);
 }
 
 /** Marks specific messages as read, delivered, or deleted. */
@@ -351,6 +402,6 @@ export async function updateMessageStatus(
 
 /** Marks conversation as deleted for the viewer. */
 export async function markConversationDelete(conversationId: string): Promise<void> {
-  await dataSource.updateMessageStatus(conversationId, [], "deleted");
+  await dataSource.markConversationDelete(conversationId);
 }
 

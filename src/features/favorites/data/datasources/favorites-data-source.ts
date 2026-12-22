@@ -1,7 +1,12 @@
 import type { ProductItem } from "@/components/ProductCard";
+import {
+  normalizeStoreFont,
+  normalizeStoreTheme,
+} from "@/constants/store-customization";
 import { AppConstants } from "@/core/constants/app-constants";
 import { AppTables } from "@/core/constants/app-tables";
-import { mapError } from "@/core/errors/app-error";
+import { RateLimitExceededError, mapError } from "@/core/errors/app-error";
+import { AppRateLimits } from "@/core/network/rate-limiter";
 import { publicImageUrl, requireSupabase } from "@/core/services/supabase-service";
 import type {
   RawFavoriteBusinessDto as RawBusiness,
@@ -23,7 +28,7 @@ const FAVORITE_SELECT = `
     category_id,
     product_images(storage_path, is_primary, sort_order),
     branch_products(selling_price, is_available, stock),
-    businesses(business_name, logo_url)
+    businesses(business_name, logo_url, store_theme, store_font)
   )
 `;
 
@@ -133,6 +138,8 @@ export class FavoritesDataSource implements IFavoritesDataSource {
               ? {
                   business_name: business.business_name,
                   logo_url: business.logo_url,
+                  store_theme: normalizeStoreTheme(business.store_theme),
+                  store_font: normalizeStoreFont(business.store_font),
                 }
               : null,
           };
@@ -237,6 +244,9 @@ export async function fetchFavoriteProducts(customerId: string): Promise<Product
 }
 
 export async function removeFavorite(customerId: string, productId: string): Promise<void> {
+  if (!AppRateLimits.sensitiveActions.tryRegister(`favorite:${customerId}`)) {
+    throw RateLimitExceededError();
+  }
   await dataSource.remove(customerId, productId);
 }
 
@@ -251,6 +261,9 @@ export async function addFavorite(
   customerId: string,
   productId: string,
 ): Promise<void> {
+  if (!AppRateLimits.sensitiveActions.tryRegister(`favorite:${customerId}`)) {
+    throw RateLimitExceededError();
+  }
   await dataSource.addFavorite(customerId, productId);
 }
 
@@ -265,6 +278,9 @@ export async function addFavoriteStore(
   customerId: string,
   businessId: string,
 ): Promise<void> {
+  if (!AppRateLimits.sensitiveActions.tryRegister(`favorite:${customerId}`)) {
+    throw RateLimitExceededError();
+  }
   await dataSource.addFavoriteStore(customerId, businessId);
 }
 
@@ -272,6 +288,9 @@ export async function removeFavoriteStore(
   customerId: string,
   businessId: string,
 ): Promise<void> {
+  if (!AppRateLimits.sensitiveActions.tryRegister(`favorite:${customerId}`)) {
+    throw RateLimitExceededError();
+  }
   await dataSource.removeFavoriteStore(customerId, businessId);
 }
 

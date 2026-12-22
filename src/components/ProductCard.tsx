@@ -1,11 +1,13 @@
-import { MavoraColors } from "@/constants/theme";
+import {
+  getStoreFontFamily,
+  getStoreThemePalette,
+} from "@/constants/store-customization";
 import { FavoriteButton } from "@/core/widgets/favorite-button";
+import { useMavoraTheme } from "@/features/shared/presentation/theme/theme-provider";
 import { Ionicons } from "@expo/vector-icons";
 import { Link } from "expo-router";
-import { useState } from "react";
 import {
   DimensionValue,
-  Image,
   Platform,
   Pressable,
   StyleSheet,
@@ -13,28 +15,27 @@ import {
   View,
 } from "react-native";
 
+import {
+  ProductMediaSlideshow,
+  type ProductMediaSlide,
+} from "@/components/ProductMediaSlideshow";
+
 export interface ProductItem {
   id: string;
   name: string;
   price: number | null;
   image_url?: string | null;
+  media?: ProductMediaSlide[];
   category_id?: string | null;
   businesses?: {
     business_name: string;
     logo_url?: string | null;
+    store_theme?: string | null;
+    store_font?: string | null;
   } | null;
 }
 
-type StoreLook = {
-  fontFamily?: string;
-  accentColor?: string;
-  surfaceColor?: string;
-  borderColor?: string;
-  titleColor?: string;
-  mutedColor?: string;
-};
-
-interface ProductCardProps extends StoreLook {
+interface ProductCardProps {
   product: ProductItem;
   onPress?: () => void;
   cardWidth?: DimensionValue;
@@ -48,20 +49,22 @@ export const ProductCard = ({
   cardWidth,
   isCompact = false,
   onFavoriteChange,
-  fontFamily,
-  accentColor = MavoraColors.primary,
-  surfaceColor = "#FFFFFF",
-  borderColor = "#EEE8E2",
-  titleColor = MavoraColors.textPrimary,
-  mutedColor = "#64748B",
 }: ProductCardProps) => {
-  const [imageFailed, setImageFailed] = useState(false);
+  const { isDark } = useMavoraTheme();
+  const storeTheme = getStoreThemePalette("default", isDark);
+  const cardFontFamily = getStoreFontFamily("system");
 
   const priceText = product.price != null
     ? `₱${product.price.toFixed(2)}`
     : "Price not available";
 
   const businessName = product.businesses?.business_name ?? "Local Seller";
+  const slides: ProductMediaSlide[] =
+    product.media?.length
+      ? product.media
+      : product.image_url
+        ? [{ type: "image", url: product.image_url }]
+        : [];
 
   return (
     <View
@@ -71,39 +74,30 @@ export const ProductCard = ({
           ? { width: cardWidth, flexBasis: cardWidth, flexGrow: 0, flexShrink: 0 }
           : null,
       ])}>
-      <Link href={`/(marketplace)/product/${product.id}`} asChild>
+      <Link href={`/(marketplace)/product/${product.id}`} asChild push>
         <Pressable
           onPress={onPress}
-          style={[styles.card, { backgroundColor: surfaceColor, borderColor }]}>
-        {/* Product Image Section */}
+          style={StyleSheet.flatten([
+            styles.card,
+            { backgroundColor: storeTheme.surface, borderColor: storeTheme.border },
+          ])}>
+        {/* Product Image/Video Slideshow Section */}
         <View
           style={[
             styles.imageContainer,
             isCompact && styles.imageContainerCompact,
+            {
+              backgroundColor: storeTheme.surfaceAlt,
+              borderBottomColor: storeTheme.border,
+            },
           ]}>
-          {product.image_url && !imageFailed ? (
-            <Image
-              source={{ uri: product.image_url }}
-              style={styles.image}
-              resizeMode="cover"
-              onError={() => setImageFailed(true)}
-            />
-          ) : (
-            <View style={styles.placeholderContainer}>
-              <View style={styles.placeholderIconBadge}>
-                <Ionicons
-                  name="cube-outline"
-                  size={28}
-                  color={accentColor}
-                />
-              </View>
-              <Text
-                numberOfLines={1}
-                style={[styles.placeholderText, { color: mutedColor, fontFamily }]}>
-                {product.name}
-              </Text>
-            </View>
-          )}
+          <ProductMediaSlideshow
+            productId={product.id}
+            productName={product.name}
+            media={slides}
+            accentColor={storeTheme.accent}
+            mutedColor={storeTheme.muted}
+          />
         </View>
 
         {/* Product Info Section */}
@@ -116,7 +110,7 @@ export const ProductCard = ({
             numberOfLines={1}
             style={[
               styles.productName,
-              { color: titleColor, fontFamily },
+              { color: storeTheme.text, fontFamily: cardFontFamily },
               isCompact && styles.productNameCompact,
             ]}>
             {product.name}
@@ -125,7 +119,7 @@ export const ProductCard = ({
           <Text
             style={[
               styles.priceText,
-              { color: accentColor, fontFamily },
+              { color: storeTheme.accent, fontFamily: cardFontFamily },
               isCompact && styles.priceTextCompact,
             ]}>
             {priceText}
@@ -136,14 +130,14 @@ export const ProductCard = ({
             <Ionicons
               name="location-sharp"
               size={isCompact ? 11 : 12}
-              color="#3B82F6"
+              color={storeTheme.accent}
               style={styles.locationIcon}
             />
             <Text
               numberOfLines={1}
               style={[
                 styles.businessText,
-                { color: mutedColor, fontFamily },
+                { color: storeTheme.muted, fontFamily: cardFontFamily },
                 isCompact && styles.businessTextCompact,
               ]}>
               {businessName}
@@ -177,10 +171,8 @@ const styles = StyleSheet.create({
     }),
   },
   card: {
-    backgroundColor: "#FFFFFF",
     borderRadius: 20,
     borderWidth: 1,
-    borderColor: "#EEE8E2",
     overflow: "hidden",
     boxShadow: "0px 6px 18px rgba(35, 32, 29, 0.075)",
     ...Platform.select({
@@ -192,40 +184,10 @@ const styles = StyleSheet.create({
   imageContainer: {
     width: "100%",
     aspectRatio: 1.08,
-    backgroundColor: "#F5F3F0",
     position: "relative",
     borderBottomWidth: 1,
-    borderBottomColor: "#F0EBE6",
   },
   imageContainerCompact: { aspectRatio: 1.22 },
-  image: {
-    width: "100%",
-    height: "100%",
-  },
-  placeholderContainer: {
-    width: "100%",
-    height: "100%",
-    justifyContent: "center",
-    alignItems: "center",
-    backgroundColor: "#FEF3ED",
-    padding: 8,
-  },
-  placeholderIconBadge: {
-    width: 44,
-    height: 44,
-    borderRadius: 22,
-    backgroundColor: "#FFFFFF",
-    justifyContent: "center",
-    alignItems: "center",
-    marginBottom: 6,
-    boxShadow: "0px 1px 3px rgba(0, 0, 0, 0.08)",
-  },
-  placeholderText: {
-    fontSize: 11,
-    fontWeight: "700",
-    color: MavoraColors.textSecondary,
-    textAlign: "center",
-  },
   favoriteBtn: {
     position: "absolute",
     top: 10,
@@ -262,14 +224,12 @@ const styles = StyleSheet.create({
   productName: {
     fontSize: 14,
     fontWeight: "700",
-    color: MavoraColors.textPrimary,
     letterSpacing: -0.15,
   },
   productNameCompact: { fontSize: 12 },
   priceText: {
     fontSize: 16,
     fontWeight: "800",
-    color: MavoraColors.primary,
   },
   priceTextCompact: { fontSize: 14 },
   locationRow: {
@@ -283,7 +243,6 @@ const styles = StyleSheet.create({
   businessText: {
     fontSize: 12,
     fontWeight: "500",
-    color: "#64748B",
     flexShrink: 1,
   },
   businessTextCompact: { fontSize: 10 },

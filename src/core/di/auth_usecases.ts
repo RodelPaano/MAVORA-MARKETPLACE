@@ -8,6 +8,7 @@ import { ConfirmPasswordResetUseCase } from "@/features/auth/domain/usecases/com
 import { DeleteAccountUseCase } from "@/features/auth/domain/usecases/command/delete_account_usecase";
 import { RequestPasswordResetUseCase } from "@/features/auth/domain/usecases/command/request_password_reset_usecase";
 import { SignInUseCase } from "@/features/auth/domain/usecases/command/sign_in_command_usecase";
+import { SignInWithGoogleUseCase } from "@/features/auth/domain/usecases/command/sign_in_with_google_usecase";
 import { SignOutUseCase } from "@/features/auth/domain/usecases/command/sign_out_command_usecase";
 import { SignUpUseCase } from "@/features/auth/domain/usecases/command/sign_up_command_usecase";
 import { UpdateProfileUseCase } from "@/features/auth/domain/usecases/command/update_profile_usecase";
@@ -24,6 +25,7 @@ const profileRepository = new ProfileRepositoryImp(new ProfileDataSourcesImpl())
 export const authUseCases = {
   signUp: new SignUpUseCase(authRepository),
   signIn: new SignInUseCase(authRepository),
+  signInWithGoogle: new SignInWithGoogleUseCase(authRepository),
   requestPasswordReset: new RequestPasswordResetUseCase(authRepository),
   confirmPasswordReset: new ConfirmPasswordResetUseCase(authRepository),
   updateProfile: new UpdateProfileUseCase(authRepository),

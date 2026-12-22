@@ -11,7 +11,13 @@ import {
   View,
 } from "react-native";
 
+import {
+  getStoreFontFamily,
+  getStoreThemePalette,
+} from "@/constants/store-customization";
 import { MavoraColors } from "@/constants/theme";
+import { AppRpc } from "@/core/constants/app-tables";
+import { guardedRpc, requireSupabase } from "@/core/services/supabase-service";
 import { FavoriteButton } from "@/core/widgets/favorite-button";
 import { FavoriteStoreButton } from "@/core/widgets/favorite-store-button";
 import { ProductVideoPlayer } from "@/core/widgets/product-video-player";
@@ -19,6 +25,8 @@ import { useAuth } from "@/features/auth/presentation/providers/auth-provider";
 import { MessageSellerSheet } from "@/features/messaging/presentation/components/message-seller-sheet";
 import { ProductController } from "@/features/product/presentation/controllers/product.controller";
 import { useProductDetails } from "@/features/product/presentation/use-product-details";
+import { useProductReviews } from "@/features/reviews/presentation/hooks/use-product-reviews";
+import { useMavoraTheme } from "@/features/shared/presentation/theme/theme-provider";
 
 const formatPrice = (price: number) =>
   price.toLocaleString("en-PH", { style: "currency", currency: "PHP" });
@@ -27,6 +35,16 @@ const humanizeKey = (key: string) =>
   key
     .replace(/[_-]+/g, " ")
     .replace(/\b\w/g, (character) => character.toUpperCase());
+
+const formatReviewDate = (value: string) => {
+  const date = new Date(value);
+  if (Number.isNaN(date.getTime())) return "";
+  return date.toLocaleDateString("en-PH", {
+    month: "short",
+    day: "numeric",
+    year: "numeric",
+  });
+};
 
 const formatDetailValue = (value: unknown): string => {
   if (Array.isArray(value)) return value.map(formatDetailValue).join(", ");
@@ -42,9 +60,16 @@ const formatDetailValue = (value: unknown): string => {
 export function ProductDetailsScreen({ productId }: { productId?: string }) {
   const router = useRouter();
   const { user } = useAuth();
+  const { isDark } = useMavoraTheme();
   const { product, isLoading, error, reload } = useProductDetails(productId);
+  const {
+    reviews,
+    reviewCount,
+    averageRating,
+    isLoading: reviewsLoading,
+  } = useProductReviews(productId);
   const [imageFailed, setImageFailed] = useState(false);
-  const [selectedImageIndex, setSelectedImageIndex] = useState(0);
+  const [selectedMediaIndex, setSelectedMediaIndex] = useState(0);
   const [quantity, setQuantity] = useState(1);
   const [selectedVariantId, setSelectedVariantId] = useState<string | null>(
     null,
@@ -55,15 +80,82 @@ export function ProductDetailsScreen({ productId }: { productId?: string }) {
   const [isAddingToCart, setIsAddingToCart] = useState(false);
   const [cartFeedback, setCartFeedback] = useState<string | null>(null);
   const [cartError, setCartError] = useState<string | null>(null);
-  const [isMessageSheetOpen, setIsMessageSheetOpen] = useState(false);
-
+  // Sold count state (moved to top to avoid 'Rendered more hooks' error)
+  const [soldCount, setSoldCount] = useState<number | null>(null);
   useEffect(() => {
+    let isMounted = true;
+    async function fetchSoldCount() {
+      try {
+        if (!product?.product?.id) return;
+        const client = requireSupabase();
+        // Use RPC that bypasses RLS to get total sold count
+        const { data, error } = await client.rpc(
+          "get_product_sold_count",
+          { p_product_id: product.product.id }
+        );
+        if (isMounted && !error && data !== null) {
+          setSoldCount(data);
+        }
+      } catch (err) {
+        if (isMounted) {
+          console.error("Failed to fetch sold count", err);
+        }
+      }
+    }
+    void fetchSoldCount();
+    // Cleanup: prevent state updates after unmount
+    return () => {
+      isMounted = false;
+    };
+  }, [product?.product?.id]);
+  const [isMessageSheetOpen, setIsMessageSheetOpen] = useState(false);
+  const [messagingFeature, setMessagingFeature] = useState<{
+    businessId: string;
+    enabled: boolean;
+  } | null>(null);
+  const sellerBusinessId = product?.business.id ?? null;
+  useEffect(() => {
+    if (!sellerBusinessId) return;
+    let active = true;
+    const checkMessaging = async () => {
+      try {
+        const { data } = await guardedRpc(AppRpc.businessHasFeature, {
+          p_business_id: sellerBusinessId,
+          p_feature: "messaging",
+        });
+        if (active) {
+          setMessagingFeature({ businessId: sellerBusinessId, enabled: data === true });
+        }
+      } catch {
+        if (active) {
+          setMessagingFeature({ businessId: sellerBusinessId, enabled: false });
+        }
+      }
+    };
+    void checkMessaging();
+    return () => {
+      active = false;
+    };
+  }, [sellerBusinessId]);
+  const canMessageSeller =
+    messagingFeature?.businessId === sellerBusinessId && messagingFeature.enabled;
+
+  // Reset selection when a different product loads (React's recommended
+  // "adjust state when a prop changes" pattern; no setState inside an effect).
+  const currentProductId = product?.product.id ?? null;
+  const [loadedProductId, setLoadedProductId] = useState<string | null>(
+    currentProductId,
+  );
+  if (loadedProductId !== currentProductId) {
+    setLoadedProductId(currentProductId);
     setSelectedVariantId(product?.variants[0]?.id ?? null);
     setSelectedOptions({});
+    setSelectedMediaIndex(0);
+    setImageFailed(false);
     setQuantity(1);
     setCartFeedback(null);
     setCartError(null);
-  }, [product?.product.id]);
+  }
 
   const handleBack = () => {
     if (router.canGoBack()) router.back();
@@ -105,11 +197,23 @@ export function ProductDetailsScreen({ productId }: { productId?: string }) {
     );
   }
 
+  const storeTheme = getStoreThemePalette("default", isDark);
+  const storeFont = getStoreFontFamily("system");
+  const themedTitle = { color: storeTheme.text, fontFamily: storeFont };
+  const themedMuted = { color: storeTheme.muted, fontFamily: storeFont };
   const lowestPrice = product.offers.length
     ? Math.min(...product.offers.map((offer) => offer.selling_price))
     : null;
   const detailEntries = Object.entries(product.details ?? {}).filter(
-    ([, value]) => value !== null && value !== undefined && value !== "",
+    ([key, value]) => {
+      if (value === null || value === undefined || value === "") return false;
+      // Skip entries where the value is the same as the key (case-insensitive)
+      // to avoid showing duplicate data like "HARDWARE HARDWARE"
+      const humanized = humanizeKey(key).toLowerCase().trim();
+      const formatted = formatDetailValue(value).toLowerCase().trim();
+      if (humanized === formatted) return false;
+      return true;
+    },
   );
   const activeVariant =
     product.variants.find((variant) => variant.id === selectedVariantId) ??
@@ -118,7 +222,6 @@ export function ProductDetailsScreen({ productId }: { productId?: string }) {
   // Flavors and other choices do not add to the selling price. A size or
   // version uses its own price, which replaces the base selling price.
   const unitPrice = basePrice;
-  const totalPrice = unitPrice * quantity;
   const totalOfferStock = product.offers.reduce(
     (total, offer) => total + offer.stock,
     0,
@@ -141,10 +244,22 @@ export function ProductDetailsScreen({ productId }: { productId?: string }) {
         ? storeLabel
         : null;
 
-  const activeImageIndex = product.images.length
-    ? selectedImageIndex % product.images.length
+  const mediaItems = [
+    ...product.videos.map((video, index) => ({
+      type: "video" as const,
+      key: `video-${video.url}-${index}`,
+      uri: video.url,
+    })),
+    ...product.images.map((image, index) => ({
+      type: "image" as const,
+      key: `image-${image}-${index}`,
+      uri: image,
+    })),
+  ];
+  const activeMediaIndex = mediaItems.length
+    ? selectedMediaIndex % mediaItems.length
     : 0;
-  const selectedImage = product.images[activeImageIndex];
+  const activeMedia = mediaItems[activeMediaIndex];
 
   const toggleOption = (
     groupId: string,
@@ -235,7 +350,7 @@ export function ProductDetailsScreen({ productId }: { productId?: string }) {
   };
 
   return (
-    <View style={styles.page}>
+    <View style={[styles.page, { backgroundColor: storeTheme.background }]}>
       <ScrollView
         contentContainerStyle={styles.content}
         showsVerticalScrollIndicator={false}>
@@ -247,61 +362,107 @@ export function ProductDetailsScreen({ productId }: { productId?: string }) {
           <Ionicons
             name="arrow-back"
             size={18}
-            color={MavoraColors.textSecondary}
+            color={storeTheme.muted}
           />
-          <Text style={styles.backText}>Back</Text>
+          <Text style={[styles.backText, themedMuted]}>Back</Text>
         </Pressable>
-        <View style={styles.productCard}>
-          <View style={styles.imageFrame}>
-            {selectedImage && !imageFailed ? (
+        <View
+          style={[
+            styles.productCard,
+            { backgroundColor: storeTheme.surface, borderColor: storeTheme.border },
+          ]}>
+          <View
+            style={[
+              styles.imageFrame,
+              { backgroundColor: storeTheme.surfaceAlt },
+              activeMedia?.type === "video" && styles.videoFrame,
+            ]}>
+            {activeMedia?.type === "video" ? (
+              <ProductVideoPlayer
+                key={activeMedia.key}
+                uri={activeMedia.uri}
+                style={styles.galleryVideoPlayer}
+                contentFit="contain"
+              />
+            ) : activeMedia?.type === "image" && !imageFailed ? (
               <Image
-                source={{ uri: selectedImage }}
+                source={{ uri: activeMedia.uri }}
                 style={styles.productImage}
                 resizeMode="contain"
                 onError={() => setImageFailed(true)}
               />
             ) : (
-              <View style={styles.imagePlaceholder}>
+              <View
+                style={[
+                  styles.imagePlaceholder,
+                  { backgroundColor: storeTheme.accentSoft },
+                ]}>
                 <Ionicons
                   name="cube-outline"
                   size={48}
-                  color={MavoraColors.primary}
+                  color={storeTheme.accent}
                 />
               </View>
             )}
-            {product.images.length > 1 ? (
+            {mediaItems.length > 1 ? (
               <View
                 accessible
-                accessibilityLabel={`Image ${activeImageIndex + 1} of ${product.images.length}`}
+                accessibilityLabel={`Media ${activeMediaIndex + 1} of ${mediaItems.length}`}
                 style={styles.imageCounter}>
                 <Text style={styles.imageCounterText}>
-                  {activeImageIndex + 1} / {product.images.length}
+                  {activeMediaIndex + 1} / {mediaItems.length}
                 </Text>
+              </View>
+            ) : null}
+            {activeMedia?.type === "video" ? (
+              <View style={styles.videoBadge}>
+                <Ionicons name="videocam" size={11} color="#FFFFFF" />
+                <Text style={styles.videoBadgeText}>VIDEO</Text>
               </View>
             ) : null}
           </View>
 
-          {product.images.length > 1 ? (
+          {mediaItems.length > 1 ? (
             <View style={styles.thumbnailRow}>
-              {product.images.map((image, index) => (
+              {mediaItems.map((media, index) => (
                 <Pressable
-                  key={`${image}-${index}`}
+                  key={media.key}
                   accessibilityRole="button"
-                  accessibilityLabel={`Show product image ${index + 1}`}
-                  accessibilityState={{ selected: activeImageIndex === index }}
+                  accessibilityLabel={
+                    media.type === "video"
+                      ? `Show product video ${index + 1}`
+                      : `Show product image ${index + 1}`
+                  }
+                  accessibilityState={{ selected: activeMediaIndex === index }}
                   onPress={() => {
-                    setSelectedImageIndex(index);
+                    setSelectedMediaIndex(index);
                     setImageFailed(false);
                   }}
                   style={[
                     styles.thumbnailFrame,
-                    activeImageIndex === index && styles.thumbnailSelected,
+                    { backgroundColor: storeTheme.surfaceAlt, borderColor: storeTheme.border },
+                    media.type === "video" && styles.videoThumbnailFrame,
+                    activeMediaIndex === index && [
+                      styles.thumbnailSelected,
+                      { borderColor: storeTheme.accent },
+                    ],
                   ]}>
-                  <Image
-                    source={{ uri: image }}
-                    style={styles.thumbnailImage}
-                    resizeMode="cover"
-                  />
+                  {media.type === "video" ? (
+                    <View style={styles.videoThumbnail}>
+                      <Ionicons
+                        name="play-circle"
+                        size={26}
+                        color="#FFFFFF"
+                      />
+                      <Text style={styles.videoThumbnailText}>Video</Text>
+                    </View>
+                  ) : (
+                    <Image
+                      source={{ uri: media.uri }}
+                      style={styles.thumbnailImage}
+                      resizeMode="cover"
+                    />
+                  )}
                 </Pressable>
               ))}
             </View>
@@ -310,63 +471,106 @@ export function ProductDetailsScreen({ productId }: { productId?: string }) {
           <View style={styles.productInfo}>
             <View style={styles.badgeRow}>
               {categoryLabel && categoryLabel.toLowerCase() !== product.product.name.toLowerCase() ? (
-                <Text style={styles.category}>{categoryLabel}</Text>
+                <Text
+                  style={[
+                    styles.category,
+                    { color: storeTheme.accent, fontFamily: storeFont },
+                  ]}>
+                  {categoryLabel}
+                </Text>
               ) : null}
               {secondBadge ? (
-                <View style={styles.typeBadge}>
-                  <Text numberOfLines={1} style={styles.typeBadgeText}>
+                <View
+                  style={[
+                    styles.typeBadge,
+                    { backgroundColor: storeTheme.accentSoft },
+                  ]}>
+                  <Text
+                    numberOfLines={1}
+                    style={[
+                      styles.typeBadgeText,
+                      { color: storeTheme.accent, fontFamily: storeFont },
+                    ]}>
                     {secondBadge}
                   </Text>
                 </View>
               ) : null}
             </View>
             <View style={styles.titleRow}>
-              <Text style={styles.title}>{product.product.name}</Text>
-              <FavoriteButton productId={product.product.id} size={22} />
+              <Text style={[styles.title, { color: storeTheme.text, fontFamily: storeFont }]}>
+                {product.product.name}
+              </Text>
+              <FavoriteButton
+                productId={product.product.id}
+                size={22}
+                inactiveColor={storeTheme.muted}
+              />
             </View>
-            <Text style={styles.price}>
+            {/* Rating summary */}
+            {!reviewsLoading ? (
+              <View style={[
+                styles.ratingRow,
+                { backgroundColor: storeTheme.surface, borderColor: storeTheme.border },
+              ]}>
+                <Ionicons
+                  name="star"
+                  size={20}
+                  color={storeTheme.accent}
+                />
+                <Text style={[
+                  styles.ratingValue,
+                  { color: storeTheme.accent, fontFamily: storeFont },
+                ]}>
+                  {averageRating.toFixed(1)}
+                </Text>
+                <Text style={[
+                  styles.ratingCount,
+                  { color: storeTheme.muted, fontFamily: storeFont },
+                ]}>
+                  ({reviewCount} {reviewCount === 1 ? "review" : "reviews"})
+                </Text>
+              </View>
+            ) : null}
+            {/* Sold count */}
+            {soldCount !== null ? (
+              <View style={[
+                styles.soldRow,
+                { backgroundColor: storeTheme.surface, borderColor: storeTheme.border },
+              ]}>
+                <Ionicons
+                  name="trending-up"
+                  size={18}
+                  color={storeTheme.accent}
+                />
+                <Text style={[
+                  styles.soldValue,
+                  { color: storeTheme.accent, fontFamily: storeFont },
+                ]}>
+                  {soldCount}+ sold
+                </Text>
+              </View>
+            ) : null}
+            <Text style={[styles.price, { color: storeTheme.accent, fontFamily: storeFont }]}>
               {unitPrice > 0 ? formatPrice(unitPrice) : "Currently unavailable"}
               {activeVariant ? (
-                <Text style={styles.priceSuffix}> / {activeVariant.name}</Text>
+                <Text style={[styles.priceSuffix, themedMuted]}>
+                  {" / "}
+                  {activeVariant.name}
+                </Text>
               ) : null}
             </Text>
-            <Text style={styles.bodyText}>
+            <Text style={[styles.bodyText, themedMuted]}>
               {product.description?.trim() ||
                 "The seller has not added a product description yet."}
             </Text>
           </View>
 
-          {product.videos.length > 0 ? (
-            <View style={styles.productVideoBlock}>
-              <View style={styles.productVideoHeader}>
-                <View style={styles.productVideoIcon}>
-                  {/* cspell:disable-next-line */}
-                  <Ionicons name="videocam" size={14} color="#4659A4" />
-                </View>
-                <View style={styles.productVideoHeaderCopy}>
-                  <Text style={styles.productVideoLabel}>Product video</Text>
-                  <Text style={styles.productVideoHint}>
-                    See the product in action from the seller.
-                  </Text>
-                </View>
-              </View>
-              {product.videos.slice(0, 1).map((video) => (
-                <View key={video.url} style={styles.productVideoFrame}>
-                  <ProductVideoPlayer
-                    uri={video.url}
-                    style={styles.productVideoPlayer}
-                    contentFit="contain"
-                  />
-                </View>
-              ))}
-            </View>
-          ) : null}
         </View>
 
         {product.variants.length > 0 ? (
           <View style={styles.selectionBlock}>
-            <Text style={styles.sectionTitle}>Choose a size or version</Text>
-            <Text style={styles.groupHint}>
+            <Text style={[styles.sectionTitle, themedTitle]}>Choose a size or version</Text>
+            <Text style={[styles.groupHint, themedMuted]}>
               {product.variants.length} available{" "}
               {product.variants.length === 1 ? "option" : "options"} from the
               seller
@@ -382,26 +586,48 @@ export function ProductDetailsScreen({ productId }: { productId?: string }) {
                     onPress={() => setSelectedVariantId(variant.id)}
                     style={[
                       styles.variantChip,
-                      isSelected && styles.variantChipSelected,
+                      {
+                        backgroundColor: storeTheme.surface,
+                        borderColor: storeTheme.border,
+                      },
+                      isSelected && [
+                        styles.variantChipSelected,
+                        {
+                          backgroundColor: storeTheme.accentSoft,
+                          borderColor: storeTheme.accent,
+                        },
+                      ],
                     ]}>
                     <Text
                       style={[
                         styles.variantChipName,
-                        isSelected && styles.variantChipNameSelected,
+                        { color: storeTheme.text, fontFamily: storeFont },
+                        isSelected && [
+                          styles.variantChipNameSelected,
+                          { color: storeTheme.accent },
+                        ],
                       ]}>
                       {variant.name}
                     </Text>
                     <Text
                       style={[
                         styles.variantChipPrice,
-                        isSelected && styles.variantChipPriceSelected,
+                        { color: storeTheme.muted, fontFamily: storeFont },
+                        isSelected && [
+                          styles.variantChipPriceSelected,
+                          { color: storeTheme.accent },
+                        ],
                       ]}>
                       {formatPrice(variant.price)}
                     </Text>
                     <Text
                       style={[
                         styles.variantChipStock,
-                        isSelected && styles.variantChipStockSelected,
+                        { color: storeTheme.muted, fontFamily: storeFont },
+                        isSelected && [
+                          styles.variantChipStockSelected,
+                          { color: storeTheme.accent },
+                        ],
                       ]}>
                       {variant.stock > 0
                         ? `${variant.stock} in stock`
@@ -419,8 +645,8 @@ export function ProductDetailsScreen({ productId }: { productId?: string }) {
           return (
             <View key={group.id} style={styles.selectionBlock}>
               <View style={styles.groupHeader}>
-                <Text style={styles.sectionTitle}>{group.name}</Text>
-                <Text style={styles.groupHint}>
+                <Text style={[styles.sectionTitle, themedTitle]}>{group.name}</Text>
+                <Text style={[styles.groupHint, themedMuted]}>
                   {group.isRequired ? "Required" : "Optional"}
                   {group.allowMultiple ? " · choose many" : ""}
                 </Text>
@@ -438,26 +664,48 @@ export function ProductDetailsScreen({ productId }: { productId?: string }) {
                       }
                       style={[
                         styles.optionChip,
-                        isSelected && styles.optionChipSelected,
+                        {
+                          backgroundColor: storeTheme.surface,
+                          borderColor: storeTheme.border,
+                        },
+                        isSelected && [
+                          styles.optionChipSelected,
+                          {
+                            backgroundColor: storeTheme.accentSoft,
+                            borderColor: storeTheme.accent,
+                          },
+                        ],
                       ]}>
                       <Text
                         style={[
                           styles.optionChipText,
-                          isSelected && styles.optionChipTextSelected,
+                          { color: storeTheme.text, fontFamily: storeFont },
+                          isSelected && [
+                            styles.optionChipTextSelected,
+                            { color: storeTheme.accent },
+                          ],
                         ]}>
                         {value.name}
                       </Text>
                       <Text
                         style={[
                           styles.optionChipPrice,
-                          isSelected && styles.optionChipPriceSelected,
+                          { color: storeTheme.muted, fontFamily: storeFont },
+                          isSelected && [
+                            styles.optionChipPriceSelected,
+                            { color: storeTheme.accent },
+                          ],
                         ]}>
                         {unitPrice > 0 ? formatPrice(unitPrice) : "Unavailable"}
                       </Text>
                       <Text
                         style={[
                           styles.optionChipStock,
-                          isSelected && styles.optionChipPriceSelected,
+                          { color: storeTheme.muted, fontFamily: storeFont },
+                          isSelected && [
+                            styles.optionChipPriceSelected,
+                            { color: storeTheme.accent },
+                          ],
                         ]}>
                         {optionStock > 0
                           ? `${optionStock} in stock`
@@ -473,21 +721,30 @@ export function ProductDetailsScreen({ productId }: { productId?: string }) {
 
         {detailEntries.length > 0 ? (
           <View style={styles.selectionBlock}>
-            <Text style={styles.sectionTitle}>Product details</Text>
-            <Text style={styles.groupHint}>
+            <Text style={[styles.sectionTitle, themedTitle]}>Product details</Text>
+            <Text style={[styles.groupHint, themedMuted]}>
               Added by the seller for{" "}
               {product.business.business_type || "this product"}
             </Text>
-            <View style={styles.detailsCard}>
+            <View
+              style={[
+                styles.detailsCard,
+                { backgroundColor: storeTheme.surface, borderColor: storeTheme.border },
+              ]}>
               {detailEntries.map(([key, value], index) => (
                 <View
                   key={key}
                   style={[
                     styles.detailRow,
-                    index < detailEntries.length - 1 && styles.detailRowBorder,
+                    index < detailEntries.length - 1 && [
+                      styles.detailRowBorder,
+                      { borderBottomColor: storeTheme.border },
+                    ],
                   ]}>
-                  <Text style={styles.detailLabel}>{humanizeKey(key)}</Text>
-                  <Text style={styles.detailValue}>
+                  <Text style={[styles.detailLabel, themedMuted]}>
+                    {humanizeKey(key)}
+                  </Text>
+                  <Text style={[styles.detailValue, themedTitle]}>
                     {formatDetailValue(value)}
                   </Text>
                 </View>
@@ -496,12 +753,114 @@ export function ProductDetailsScreen({ productId }: { productId?: string }) {
           </View>
         ) : null}
 
-        <Text style={styles.sectionTitle}>Available at</Text>
+        <View style={styles.reviewHeaderRow}>
+          <Text style={[styles.sectionTitle, themedTitle]}>Customer reviews</Text>
+          {reviewCount > 0 ? (
+            <View
+              style={[
+                styles.reviewSummaryBadge,
+                { backgroundColor: storeTheme.accentSoft },
+              ]}>
+              <Ionicons name="star" size={13} color={storeTheme.accent} />
+              <Text style={[styles.reviewSummaryText, themedTitle]}>
+                {averageRating.toFixed(1)} · {reviewCount}{" "}
+                {reviewCount === 1 ? "review" : "reviews"}
+              </Text>
+            </View>
+          ) : null}
+        </View>
+        {reviewsLoading ? (
+          <View
+            style={[
+              styles.reviewEmptyCard,
+              { backgroundColor: storeTheme.surface, borderColor: storeTheme.border },
+            ]}>
+            <ActivityIndicator size="small" color={storeTheme.accent} />
+            <Text style={[styles.offerLocation, themedMuted]}>Loading reviews…</Text>
+          </View>
+        ) : reviews.length === 0 ? (
+          <View
+            style={[
+              styles.reviewEmptyCard,
+              { backgroundColor: storeTheme.surface, borderColor: storeTheme.border },
+            ]}>
+            <Ionicons
+              name="chatbubble-ellipses-outline"
+              size={18}
+              color={storeTheme.muted}
+            />
+            <Text style={[styles.offerLocation, themedMuted]}>
+              No reviews yet. Buyers can review this product after delivery.
+            </Text>
+          </View>
+        ) : (
+          <View style={styles.reviewList}>
+            {reviews.map((review) => (
+              <View
+                key={review.id}
+                style={[
+                  styles.reviewCard,
+                  { backgroundColor: storeTheme.surface, borderColor: storeTheme.border },
+                ]}>
+                <View style={styles.reviewTopRow}>
+                  <View style={styles.reviewAuthorWrap}>
+                    <View
+                      style={[
+                        styles.reviewAvatar,
+                        { backgroundColor: storeTheme.accentSoft },
+                      ]}>
+                      <Ionicons
+                        name="person"
+                        size={14}
+                        color={storeTheme.accent}
+                      />
+                    </View>
+                    <View style={styles.reviewAuthorCopy}>
+                      <Text
+                        style={[styles.reviewAuthor, themedTitle]}
+                        numberOfLines={1}>
+                        {review.reviewerName}
+                      </Text>
+                      <Text style={[styles.reviewDate, themedMuted]}>
+                        {formatReviewDate(review.createdAt)}
+                      </Text>
+                    </View>
+                  </View>
+                  <View style={styles.reviewStars}>
+                    {[1, 2, 3, 4, 5].map((star) => (
+                      <Ionicons
+                        key={star}
+                        name={star <= review.rating ? "star" : "star-outline"}
+                        size={13}
+                        color={
+                          star <= review.rating
+                            ? storeTheme.accent
+                            : storeTheme.muted
+                        }
+                      />
+                    ))}
+                  </View>
+                </View>
+                {review.feedback ? (
+                  <Text style={[styles.reviewFeedback, themedMuted]}>
+                    {review.feedback}
+                  </Text>
+                ) : null}
+              </View>
+            ))}
+          </View>
+        )}
+
+        <Text style={[styles.sectionTitle, themedTitle]}>Available at</Text>
         {product.offers.length ? (
           <View>
             <View style={styles.quantityRow}>
-              <Text style={styles.quantityLabel}>Quantity</Text>
-              <View style={styles.quantityControl}>
+              <Text style={[styles.quantityLabel, themedTitle]}>Quantity</Text>
+              <View
+                style={[
+                  styles.quantityControl,
+                  { backgroundColor: storeTheme.surface, borderColor: storeTheme.border },
+                ]}>
                 <Pressable
                   accessibilityRole="button"
                   accessibilityLabel="Decrease quantity"
@@ -511,10 +870,10 @@ export function ProductDetailsScreen({ productId }: { productId?: string }) {
                   <Ionicons
                     name="remove"
                     size={17}
-                    color={MavoraColors.textPrimary}
+                    color={storeTheme.text}
                   />
                 </Pressable>
-                <Text style={styles.quantityValue}>{quantity}</Text>
+                <Text style={[styles.quantityValue, themedTitle]}>{quantity}</Text>
                 <Pressable
                   accessibilityRole="button"
                   accessibilityLabel="Increase quantity"
@@ -524,7 +883,7 @@ export function ProductDetailsScreen({ productId }: { productId?: string }) {
                   <Ionicons
                     name="add"
                     size={17}
-                    color={MavoraColors.textPrimary}
+                    color={storeTheme.text}
                   />
                 </Pressable>
               </View>
@@ -536,13 +895,17 @@ export function ProductDetailsScreen({ productId }: { productId?: string }) {
               <Pressable
                 onPress={() => router.push("/cart")}
                 style={styles.cartFeedback}>
-                <Text style={styles.cartFeedbackText}>
+                <Text
+                  style={[
+                    styles.cartFeedbackText,
+                    { color: storeTheme.accent, fontFamily: storeFont },
+                  ]}>
                   {cartFeedback} View cart
                 </Text>
                 <Ionicons
                   name="arrow-forward"
                   size={15}
-                  color={MavoraColors.secondary}
+                  color={storeTheme.accent}
                 />
               </Pressable>
             ) : null}
@@ -553,31 +916,44 @@ export function ProductDetailsScreen({ productId }: { productId?: string }) {
                   : offer.stock;
                 const hasStock = availableStock >= quantity;
                 return (
-                  <View key={offer.branch_id} style={styles.offerCard}>
+                  <View
+                    key={offer.branch_id}
+                    style={[
+                      styles.offerCard,
+                      { backgroundColor: storeTheme.surface, borderColor: storeTheme.border },
+                    ]}>
                     <View style={styles.offerMain}>
-                      <View style={styles.offerIcon}>
+                      <View
+                        style={[
+                          styles.offerIcon,
+                          { backgroundColor: storeTheme.accentSoft },
+                        ]}>
                         <Ionicons
                           name="storefront-outline"
                           size={19}
-                          color={MavoraColors.secondary}
+                          color={storeTheme.accent}
                         />
                       </View>
                       <View style={styles.offerDetails}>
-                        <Text style={styles.offerName}>
+                        <Text style={[styles.offerName, themedTitle]}>
                           {offer.branch_name}
                         </Text>
-                        <Text style={styles.offerLocation}>
+                        <Text style={[styles.offerLocation, themedMuted]}>
                           {[offer.address, offer.municipality, offer.province]
                             .filter(Boolean)
                             .join(", ") || "Location not provided"}
                         </Text>
-                        <Text style={styles.stockText}>
+                        <Text
+                          style={[
+                            styles.stockText,
+                            { color: storeTheme.accent, fontFamily: storeFont },
+                          ]}>
                           {quantity > 1
                             ? availableStock - quantity
                             : availableStock} in stock
                         </Text>
                       </View>
-                      <Text style={styles.offerPrice}>
+                      <Text style={[styles.offerPrice, themedTitle]}>
                         {quantity > 1
                           ? formatPrice(
                               (activeVariant
@@ -610,7 +986,7 @@ export function ProductDetailsScreen({ productId }: { productId?: string }) {
                           size={17}
                           color="#FFFFFF"
                         />
-                        <Text style={styles.addToCartText}>
+                        <Text style={[styles.addToCartText, { fontFamily: storeFont }]}>
                           {hasStock
                             ? isAddingToCart
                               ? "Adding…"
@@ -636,7 +1012,7 @@ export function ProductDetailsScreen({ productId }: { productId?: string }) {
                           size={17}
                           color="#FFFFFF"
                         />
-                        <Text style={styles.addToCartText}>Place order</Text>
+                        <Text style={[styles.addToCartText, { fontFamily: storeFont }]}>Place order</Text>
                       </Pressable>
                     </View>
                   </View>
@@ -645,19 +1021,23 @@ export function ProductDetailsScreen({ productId }: { productId?: string }) {
             </View>
           </View>
         ) : (
-          <View style={styles.unavailableCard}>
+          <View
+            style={[
+              styles.unavailableCard,
+              { backgroundColor: storeTheme.surface, borderColor: storeTheme.border },
+            ]}>
             <Ionicons
               name="time-outline"
               size={19}
-              color={MavoraColors.textSecondary}
+              color={storeTheme.muted}
             />
-            <Text style={styles.offerLocation}>
+            <Text style={[styles.offerLocation, themedMuted]}>
               No active branch currently has this product in stock.
             </Text>
           </View>
         )}
 
-        <Text style={styles.sectionTitle}>Sold by</Text>
+        <Text style={[styles.sectionTitle, themedTitle]}>Sold by</Text>
         <View style={styles.storeCardWrapper}>
           <Pressable
             accessibilityRole="button"
@@ -667,6 +1047,7 @@ export function ProductDetailsScreen({ productId }: { productId?: string }) {
             }
             style={({ pressed }) => [
               styles.storeCard,
+              { backgroundColor: storeTheme.surface, borderColor: storeTheme.border },
               pressed && styles.pressed,
             ]}>
             {product.business.logo_url ? (
@@ -675,19 +1056,25 @@ export function ProductDetailsScreen({ productId }: { productId?: string }) {
                 style={styles.storeLogo}
               />
             ) : (
-              <View style={styles.storeLogoPlaceholder}>
+              <View
+                style={[
+                  styles.storeLogoPlaceholder,
+                  { backgroundColor: storeTheme.accentSoft },
+                ]}>
                 <Ionicons
                   name="storefront"
                   size={22}
-                  color={MavoraColors.primary}
+                  color={storeTheme.accent}
                 />
               </View>
             )}
             <View style={styles.storeInfo}>
-              <Text style={styles.storeName}>
+              <Text style={[styles.storeName, themedTitle]}>
                 {product.business.business_name}
               </Text>
-              <Text style={styles.storeDescription} numberOfLines={2}>
+              <Text
+                style={[styles.storeDescription, themedMuted]}
+                numberOfLines={2}>
                 {product.business.description ||
                   "View the store and browse its products."}
               </Text>
@@ -695,61 +1082,80 @@ export function ProductDetailsScreen({ productId }: { productId?: string }) {
             <Ionicons
               name="chevron-forward"
               size={20}
-              color={MavoraColors.textSecondary}
+              color={storeTheme.muted}
             />
           </Pressable>
           <FavoriteStoreButton
             businessId={product.business.id}
             size={20}
+            inactiveColor={storeTheme.muted}
             style={styles.storeFavoriteOverlay}
           />
         </View>
 
-        <Pressable
-          accessibilityRole="button"
-          accessibilityLabel={`Message ${product.business.business_name}`}
-          onPress={() => {
-            if (!user) {
-              router.push("/sign-in");
-              return;
-            }
-            setIsMessageSheetOpen(true);
-          }}
-          style={({ pressed }) => [
-            styles.messageSellerButton,
-            pressed && styles.pressed,
-          ]}>
-          <View style={styles.messageSellerIcon}>
+        {canMessageSeller ? (
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel={`Message ${product.business.business_name}`}
+            onPress={() => {
+              if (!user) {
+                router.push("/sign-in");
+                return;
+              }
+              setIsMessageSheetOpen(true);
+            }}
+            style={({ pressed }) => [
+              styles.messageSellerButton,
+              {
+                backgroundColor: storeTheme.accentSoft,
+                borderColor: storeTheme.accent,
+              },
+              pressed && styles.pressed,
+            ]}>
+            <View
+              style={[
+                styles.messageSellerIcon,
+                { backgroundColor: storeTheme.accentSoft },
+              ]}>
+              <Ionicons
+                name="chatbubble-ellipses"
+                size={17}
+                color={storeTheme.accent}
+              />
+            </View>
+            <View style={styles.messageSellerTextWrap}>
+              <Text
+                style={[
+                  styles.messageSellerTitle,
+                  { color: storeTheme.accent, fontFamily: storeFont },
+                ]}>
+                Message seller
+              </Text>
+              <Text style={[styles.messageSellerSubtitle, themedMuted]}>
+                Ask about this product before you order.
+              </Text>
+            </View>
             <Ionicons
-              name="chatbubble-ellipses"
+              name="arrow-forward"
               size={17}
-              color={MavoraColors.secondary}
+              color={storeTheme.accent}
             />
-          </View>
-          <View style={styles.messageSellerTextWrap}>
-            <Text style={styles.messageSellerTitle}>Message seller</Text>
-            <Text style={styles.messageSellerSubtitle}>
-              Ask about this product before you order.
-            </Text>
-          </View>
-          <Ionicons
-            name="arrow-forward"
-            size={17}
-            color={MavoraColors.secondary}
-          />
-        </Pressable>
+          </Pressable>
+        ) : null}
       </ScrollView>
 
-      <MessageSellerSheet
-        visible={isMessageSheetOpen}
-        onClose={() => setIsMessageSheetOpen(false)}
-        businessId={product.business.id}
-        storeName={product.business.business_name}
-        storeLogoUrl={product.business.logo_url}
-        productName={product.product.name}
-        customerId={user?.id ?? null}
-        onRequireSignIn={() => router.push("/sign-in")}
-      />
+      {canMessageSeller ? (
+        <MessageSellerSheet
+          visible={isMessageSheetOpen}
+          onClose={() => setIsMessageSheetOpen(false)}
+          businessId={product.business.id}
+          storeName={product.business.business_name}
+          storeLogoUrl={product.business.logo_url}
+          productName={product.product.name}
+          customerId={user?.id ?? null}
+          onRequireSignIn={() => router.push("/sign-in")}
+        />
+      ) : null}
     </View>
   );
 }
@@ -794,6 +1200,28 @@ const styles = StyleSheet.create({
     position: "relative",
   },
   productImage: { width: "100%", height: "100%" },
+  videoFrame: {
+    padding: 0,
+    backgroundColor: "#0F1814",
+  },
+  galleryVideoPlayer: {
+    width: "100%",
+    height: "100%",
+    backgroundColor: "#0F1814",
+  },
+  videoBadge: {
+    position: "absolute",
+    top: 14,
+    left: 14,
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 4,
+    paddingHorizontal: 8,
+    paddingVertical: 5,
+    borderRadius: 12,
+    backgroundColor: "rgba(35, 32, 29, 0.72)",
+  },
+  videoBadgeText: { color: "#FFFFFF", fontSize: 9, fontWeight: "800", letterSpacing: 0.5 },
   imageCounter: {
     position: "absolute",
     top: 14,
@@ -820,7 +1248,20 @@ const styles = StyleSheet.create({
     backgroundColor: "#F3EFEA",
   },
   thumbnailSelected: { borderWidth: 2, borderColor: MavoraColors.secondary },
+  videoThumbnailFrame: { backgroundColor: "#0F1814" },
   thumbnailImage: { width: "100%", height: "100%" },
+  videoThumbnail: {
+    flex: 1,
+    alignItems: "center",
+    justifyContent: "center",
+    gap: 1,
+  },
+  videoThumbnailText: {
+    color: "#FFFFFF",
+    fontSize: 8,
+    fontWeight: "800",
+    letterSpacing: 0.3,
+  },
   imagePlaceholder: {
     flex: 1,
     alignItems: "center",
@@ -828,47 +1269,6 @@ const styles = StyleSheet.create({
     backgroundColor: "#FEF3ED",
   },
   productInfo: { paddingHorizontal: 20, paddingTop: 18, paddingBottom: 21 },
-  productVideoBlock: {
-    marginHorizontal: 20,
-    marginBottom: 20,
-    padding: 12,
-    borderRadius: 16,
-    borderWidth: 1,
-    borderColor: "#DCE2F7",
-    backgroundColor: "#F5F7FE",
-  },
-  productVideoHeader: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 10,
-    marginBottom: 10,
-  },
-  productVideoIcon: {
-    width: 32,
-    height: 32,
-    alignItems: "center",
-    justifyContent: "center",
-    borderRadius: 10,
-    backgroundColor: "#E3E8FA",
-  },
-  productVideoHeaderCopy: { flex: 1 },
-  productVideoLabel: { color: "#2B3B78", fontSize: 13, fontWeight: "800" },
-  productVideoHint: {
-    marginTop: 2,
-    color: "#5B6591",
-    fontSize: 11,
-    lineHeight: 15,
-  },
-  productVideoFrame: {
-    overflow: "hidden",
-    borderRadius: 12,
-    backgroundColor: "#0F1814",
-  },
-  productVideoPlayer: {
-    width: "100%",
-    height: 220,
-    backgroundColor: "#0F1814",
-  },
   badgeRow: {
     flexDirection: "row",
     alignItems: "center",
@@ -1137,7 +1537,7 @@ const styles = StyleSheet.create({
     gap: 7,
     paddingHorizontal: 10,
     borderRadius: 10,
-    backgroundColor: MavoraColors.secondary,
+    backgroundColor: "#16A34A",
   },
   placeOrderButton: {
     flex: 1,
@@ -1148,9 +1548,9 @@ const styles = StyleSheet.create({
     gap: 7,
     paddingHorizontal: 10,
     borderRadius: 10,
-    backgroundColor: MavoraColors.primary,
+    backgroundColor: "#FF6B35",
   },
-  addToCartDisabled: { backgroundColor: "#AAA39D" },
+  addToCartDisabled: { backgroundColor: "#D1D5DB" },
   textButton: { padding: 8 },
   secondaryButton: {
     backgroundColor: "#FFFFFF",
@@ -1185,6 +1585,117 @@ const styles = StyleSheet.create({
     fontSize: 11,
     lineHeight: 16,
     marginTop: 8,
+  },
+
+  // Rating and sold count styles
+  ratingRow: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 6,
+    padding: 8,
+    marginBottom: 12,
+    backgroundColor: "#F8F9FA",
+    borderRadius: 8,
+  },
+  ratingValue: {
+    color: "#F59E0B",
+    fontSize: 16,
+    fontWeight: "700",
+  },
+  ratingCount: {
+    color: "#6B7280",
+    fontSize: 12,
+  },
+  soldRow: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 6,
+    padding: 8,
+    marginBottom: 12,
+    backgroundColor: "#F8F9FA",
+    borderRadius: 8,
+  },
+  soldValue: {
+    color: "#10B981",
+    fontSize: 16,
+    fontWeight: "700",
+  },
+  reviewHeaderRow: {
+    flexDirection: "row",
+    alignItems: "flex-end",
+    justifyContent: "space-between",
+    gap: 10,
+  },
+  reviewSummaryBadge: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 4,
+    marginBottom: 10,
+    paddingHorizontal: 9,
+    paddingVertical: 5,
+    borderRadius: 10,
+    backgroundColor: "#FFF6E2",
+  },
+  reviewSummaryText: {
+    color: MavoraColors.textPrimary,
+    fontSize: 11,
+    fontWeight: "800",
+  },
+  reviewList: { gap: 9 },
+  reviewEmptyCard: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 9,
+    padding: 14,
+    backgroundColor: "#FFFFFF",
+    borderWidth: 1,
+    borderColor: MavoraColors.divider,
+    borderRadius: 14,
+  },
+  reviewCard: {
+    padding: 14,
+    backgroundColor: "#FFFFFF",
+    borderWidth: 1,
+    borderColor: MavoraColors.divider,
+    borderRadius: 14,
+    gap: 9,
+  },
+  reviewTopRow: {
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "space-between",
+    gap: 10,
+  },
+  reviewAuthorWrap: {
+    flex: 1,
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 9,
+  },
+  reviewAvatar: {
+    width: 30,
+    height: 30,
+    borderRadius: 15,
+    alignItems: "center",
+    justifyContent: "center",
+    backgroundColor: "#EAF3EE",
+  },
+  reviewAuthorCopy: { flex: 1 },
+  reviewAuthor: {
+    color: MavoraColors.textPrimary,
+    fontSize: 13,
+    fontWeight: "800",
+  },
+  reviewDate: {
+    color: MavoraColors.textSecondary,
+    fontSize: 10,
+    marginTop: 2,
+  },
+  reviewStars: { flexDirection: "row", gap: 1 },
+  reviewFeedback: {
+    color: MavoraColors.textSecondary,
+    fontSize: 13,
+    lineHeight: 19,
   },
   unavailableCard: {
     flexDirection: "row",

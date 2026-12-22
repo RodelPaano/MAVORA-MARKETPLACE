@@ -11,6 +11,7 @@ import {
   mapProductRecordToModel,
 } from "../mapper/product_mapper";
 import type {
+  MarketplaceFeedModel,
   ProductDetailsModel,
   ProductModel,
 } from "../models/product_model";
@@ -40,6 +41,57 @@ export class ProductDataSourceImp implements ProductDataSource {
       if (error) throw error;
 
       return ((data ?? []) as ProductRecordDto[]).map(mapProductRecordToModel);
+    } catch (error) {
+      throw mapError(error);
+    }
+  }
+
+  async getMarketplaceFeed(seed: string): Promise<MarketplaceFeedModel | null> {
+    try {
+      const client = requireSupabase();
+      const { data: rankingData, error: rankingError } = await client.rpc(
+        AppRpc.marketplaceRanking,
+        { p_seed: seed, p_limit: 80 },
+      );
+      if (rankingError) return null;
+
+      const ranking = ((rankingData ?? []) as {
+        product_id: string;
+        feed_rank: number;
+        popular_today: number;
+        popular_rank: number | null;
+      }[]).filter((row) => Boolean(row.product_id));
+      if (ranking.length === 0) return null;
+
+      const ids = ranking.map((row) => row.product_id);
+      const { data: productData, error: productError } = await client
+        .from(AppTables.products)
+        .select(PRODUCT_SELECT)
+        .eq("status", "active")
+        .in("id", ids);
+      if (productError) throw productError;
+
+      const byId = new Map<string, ProductModel>();
+      for (const record of (productData ?? []) as ProductRecordDto[]) {
+        byId.set(record.id, mapProductRecordToModel(record));
+      }
+
+      const products = ranking
+        .map((row) => byId.get(row.product_id))
+        .filter((product): product is ProductModel => Boolean(product));
+
+      const popularProducts = ranking
+        .filter(
+          (row) =>
+            Number(row.popular_today) > 0 &&
+            row.popular_rank !== null &&
+            Number(row.popular_rank) <= 10,
+        )
+        .sort((left, right) => Number(left.popular_rank) - Number(right.popular_rank))
+        .map((row) => byId.get(row.product_id))
+        .filter((product): product is ProductModel => Boolean(product));
+
+      return { products, popularProducts };
     } catch (error) {
       throw mapError(error);
     }

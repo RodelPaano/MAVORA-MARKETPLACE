@@ -1,5 +1,6 @@
 import { AppRpc, AppTables } from "@/core/constants/app-tables";
-import { mapError } from "@/core/errors/app-error";
+import { RateLimitExceededError, mapError } from "@/core/errors/app-error";
+import { AppRateLimits } from "@/core/network/rate-limiter";
 import { guardedRpc, requireSupabase } from "@/core/services/supabase-service";
 import { fetchSellerBusinesses } from "@/features/seller/data/datasources/seller-management-data-source";
 
@@ -310,6 +311,47 @@ export class SellerInsightsDataSource implements ISellerInsightsDataSource {
     toDate: string,
   ): Promise<BusinessReport | null> {
     try {
+      // Read the orders and expenses directly so the report stays correct even
+      // when the get_business_report RPC is missing or out of date.
+      const client = requireSupabase();
+      const [ordersResult, expensesResult] = await Promise.all([
+        client
+          .from(AppTables.orders)
+          .select("total, status, created_at")
+          .eq("business_id", businessId)
+          .gte("created_at", `${fromDate}T00:00:00`)
+          .lte("created_at", `${toDate}T23:59:59.999`)
+          .limit(5000),
+        client
+          .from(AppTables.expenses)
+          .select("amount, expense_date")
+          .eq("business_id", businessId)
+          .gte("expense_date", fromDate)
+          .lte("expense_date", toDate)
+          .limit(2000),
+      ]);
+
+      if (!ordersResult.error && !expensesResult.error) {
+        const orders = (ordersResult.data ?? []) as RawSalesOrderRow[];
+        const expenses = (expensesResult.data ?? []) as Pick<RawExpenseRow, "amount" | "expense_date">[];
+        const totalOrders = orders.length;
+        const totalRevenue = orders.reduce((sum, row) => sum + Number(row.total ?? 0), 0);
+        const totalExpenses = expenses.reduce((sum, row) => sum + Number(row.amount ?? 0), 0);
+        const completedOrders = orders.filter((row) =>
+          ["delivered", "picked_up", "completed"].includes(row.status),
+        ).length;
+        const cancelledOrders = orders.filter((row) => row.status === "cancelled").length;
+        return {
+          totalOrders,
+          totalRevenue,
+          totalExpenses,
+          netProfit: totalRevenue - totalExpenses,
+          completedOrders,
+          cancelledOrders,
+          averageOrderValue: totalOrders > 0 ? totalRevenue / totalOrders : 0,
+        };
+      }
+
       const { data, error } = await guardedRpc(AppRpc.getBusinessReport, {
         p_business_id: businessId,
         p_from_date: fromDate,
@@ -522,6 +564,9 @@ export async function createSellerExpense(input: {
   description: string | null;
   expenseDate: string;
 }): Promise<void> {
+  if (!AppRateLimits.sensitiveActions.tryRegister(`expense:${input.createdBy}`)) {
+    throw RateLimitExceededError();
+  }
   if (!input.category.trim()) throw new Error("Choose an expense category.");
   if (!Number.isFinite(input.amount) || input.amount <= 0) {
     throw new Error("Enter an amount greater than zero.");

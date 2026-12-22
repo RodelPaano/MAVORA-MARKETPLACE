@@ -2,6 +2,10 @@ import { GuestCategoryChips } from "@/components/guest/GuestCategoryChips";
 import { GuestMarketplaceHeader } from "@/components/guest/GuestMarketplaceHeader";
 import { NavBar } from "@/components/NavBar";
 import { ProductCard } from "@/components/ProductCard";
+import {
+  createMediaScrollTracker,
+  MediaScrollContext,
+} from "@/components/product-media-visibility";
 import { MavoraColors } from "@/constants/theme";
 import { logger } from "@/core/logger";
 import { useAuth } from "@/features/auth/presentation/providers/auth-provider";
@@ -16,6 +20,7 @@ import {
   Platform,
   RefreshControl,
   ScrollView,
+  StyleSheet,
   Text,
   useWindowDimensions,
   View,
@@ -28,6 +33,24 @@ const fallbackCategories = [
   { id: "meat", name: "Meat" },
   { id: "beverages", name: "Beverages" },
 ];
+
+const styles = StyleSheet.create({
+  popularSection: { marginBottom: 18 },
+  popularHeader: { marginBottom: 10 },
+  popularTitleRow: { flexDirection: "row", alignItems: "center", gap: 6 },
+  popularTitle: {
+    color: MavoraColors.textPrimary,
+    fontSize: 17,
+    fontWeight: "800",
+    letterSpacing: -0.3,
+  },
+  popularCaption: {
+    marginTop: 2,
+    color: MavoraColors.textSecondary,
+    fontSize: 11,
+  },
+  popularRow: { gap: 12, paddingRight: 8, paddingBottom: 2 },
+});
 
 export default function GuestHomeScreen() {
   const router = useRouter();
@@ -50,6 +73,7 @@ export default function GuestHomeScreen() {
     (containerWidth - horizontalPadding - (numColumns - 1) * gap) / numColumns,
   );
 
+  const mediaScrollTracker = useMemo(() => createMediaScrollTracker(), []);
   const [query, setQuery] = useState("");
   const [category, setCategory] = useState("all");
   const [activeTab, setActiveTab] = useState("Market");
@@ -58,14 +82,18 @@ export default function GuestHomeScreen() {
   const {
     categories: marketplaceCategories,
     products,
+    popularProducts,
     isLoading,
     error,
     reload,
-  } = useMarketplace({
-    categories: fallbackCategories,
-    businesses: [],
-    products: [],
-  });
+  } = useMarketplace(
+    {
+      categories: fallbackCategories,
+      businesses: [],
+      products: [],
+    },
+    user?.id,
+  );
 
   const handleSearch = useCallback((text: string) => {
     setQuery(text);
@@ -126,6 +154,15 @@ export default function GuestHomeScreen() {
     });
   }, [category, products, query]);
 
+  const popularVisible = useMemo(
+    () =>
+      category === "all" && !query.trim()
+        ? popularProducts.filter((product) => product.price !== null).slice(0, 10)
+        : [],
+    [category, popularProducts, query],
+  );
+  const popularCardWidth = isCompact ? 132 : isTablet ? 156 : 164;
+
   return (
     <View style={guestHomeStyles.pageShell}>
       {/* Desktop Top Navigation Bar */}
@@ -167,7 +204,12 @@ export default function GuestHomeScreen() {
       />
 
       {/* Main Scrollable Product Area */}
+      <MediaScrollContext.Provider value={mediaScrollTracker}>
       <ScrollView
+        onScroll={(event) =>
+          mediaScrollTracker.setScrollY(event.nativeEvent.contentOffset.y)
+        }
+        scrollEventThrottle={100}
         showsVerticalScrollIndicator={false}
         contentContainerStyle={[
           guestHomeStyles.scrollContent,
@@ -182,6 +224,32 @@ export default function GuestHomeScreen() {
             tintColor={MavoraColors.primary}
           />
         }>
+        {/* Popular today: products ordered most in the last 24 hours */}
+        {popularVisible.length > 0 ? (
+          <View style={styles.popularSection}>
+            <View style={styles.popularHeader}>
+              <View style={styles.popularTitleRow}>
+                <Ionicons name="flame" size={17} color={MavoraColors.primary} />
+                <Text style={styles.popularTitle}>Popular today</Text>
+              </View>
+              <Text style={styles.popularCaption}>Most ordered in the last 24 hours</Text>
+            </View>
+            <ScrollView
+              horizontal
+              showsHorizontalScrollIndicator={false}
+              contentContainerStyle={styles.popularRow}>
+              {popularVisible.map((product) => (
+                <ProductCard
+                  key={`popular-${product.id}`}
+                  product={product}
+                  cardWidth={popularCardWidth}
+                  isCompact={isCompact}
+                />
+              ))}
+            </ScrollView>
+          </View>
+        ) : null}
+
         {/* Products Counter Row */}
         <View
           style={[
@@ -249,6 +317,7 @@ export default function GuestHomeScreen() {
           </View>
         )}
       </ScrollView>
+      </MediaScrollContext.Provider>
 
       {/* Mobile & Tablet Bottom Navigation Bar */}
       {!isDesktop ? (

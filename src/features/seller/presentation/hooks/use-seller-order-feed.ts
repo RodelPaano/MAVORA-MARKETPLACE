@@ -23,15 +23,20 @@ export function useSellerOrderFeed({
   onLiveChange,
 }: SellerOrderFeedOptions) {
   const changeRef = useRef(onChange);
-  changeRef.current = onChange;
   const liveRef = useRef(onLiveChange);
-  liveRef.current = onLiveChange;
+
+  useEffect(() => {
+    changeRef.current = onChange;
+    liveRef.current = onLiveChange;
+  });
 
   useEffect(() => {
     realtimeSellerOrderService.subscribe(
       businessIds,
-      onChange,
-      onLiveChange,
+      (eventType, row) => changeRef.current(eventType, row),
+      (isLive) => {
+        if (liveRef.current) liveRef.current(isLive);
+      },
     );
 
     return () => realtimeSellerOrderService.dispose();

@@ -83,10 +83,12 @@ export async function submitSellerApplication(
   const businessName = input.businessName.trim();
   if (businessName.length < 2) throw new Error("Enter your business name.");
   if (businessName.length > 120) throw new Error("Keep the business name under 120 characters.");
+  const businessType = input.businessType?.trim();
+  if (!businessType) throw new Error("Enter your business type.");
 
   await dataSource.submit(profileId, {
     businessName,
-    businessType: input.businessType?.trim() || null,
+    businessType,
     description: input.description?.trim() || null,
     contactNumber: input.contactNumber?.trim() || null,
   });

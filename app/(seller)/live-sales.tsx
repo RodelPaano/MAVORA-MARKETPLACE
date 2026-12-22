@@ -1,6 +1,6 @@
 import { Ionicons } from "@expo/vector-icons";
 import { useRouter } from "expo-router";
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import {
   ActivityIndicator,
   RefreshControl,
@@ -22,6 +22,7 @@ import {
   fetchSellerOrders,
   type SellerOrderSummary,
 } from "@/features/seller/presentation/controllers/seller.controller";
+import { SalesBarChart } from "@/features/seller/presentation/components/sales-bar-chart";
 
 const DAYS = 7;
 
@@ -44,8 +45,6 @@ export default function SellerLiveSalesScreen() {
   const [orders, setOrders] = useState<SellerOrderSummary[]>([]);
   const [isLoading, setIsLoading] = useState(Boolean(userId));
   const [error, setError] = useState<string | null>(null);
-  const [isLive, setIsLive] = useState(false);
-  const reloadTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   useEffect(() => {
     if (!userId) return;
@@ -95,11 +94,24 @@ export default function SellerLiveSalesScreen() {
     [businessId, userId],
   );
 
-  // Realtime handling removed - orders loaded on refresh only
+  useEffect(() => {
+    if (!userId || !businessId) return;
+    let active = true;
+    void Promise.resolve().then(() => {
+      if (active) return load();
+    });
+    return () => {
+      active = false;
+    };
+  }, [businessId, load, userId]);
 
   useEffect(() => {
-    if (reloadTimer.current) clearTimeout(reloadTimer.current);
-  }, []);
+    if (!userId) return;
+    const timer = setInterval(() => {
+      if (businessId) void load(false);
+    }, 15000);
+    return () => clearInterval(timer);
+  }, [businessId, load, userId]);
 
   const today = sales[sales.length - 1];
   const yesterday = sales[sales.length - 2];
@@ -111,34 +123,6 @@ export default function SellerLiveSalesScreen() {
         order.status,
       ),
   ).length;
-
-  // Render without realtime data
-  if (!isLoading && !sales.length) {
-    return (
-      <View style={styles.page}>
-        <Text style={styles.eyebrow}>SELLER WORKSPACE</Text>
-        <Text style={styles.title}>Live sales monitor</Text>
-        <View style={styles.lockedCard}>
-          <Ionicons
-            name="lock-closed-outline"
-            size={28}
-            color={MavoraColors.secondary}
-          />
-          <Text style={styles.lockedTitle}>Business Plus feature</Text>
-          <Text style={styles.secondaryText}>
-            Real-time sales monitoring is part of Business Plus. Upgrade your
-            plan to see orders and sales update on their own.
-          </Text>
-          <Pressable
-            onPress={() => router.push("/subscription")}
-            style={styles.primaryButton}
-          >
-            <Text style={styles.primaryButtonText}>View plans</Text>
-          </Pressable>
-        </View>
-      </View>
-    );
-  }
 
   // Main content with ScrollView - SINGLE open and close, NO fragment syntax
   return (
@@ -190,7 +174,7 @@ export default function SellerLiveSalesScreen() {
           <View>
             <View style={styles.metricGrid}>
               <View style={styles.metricCard}>
-                <Text style={styles.metricLabel}>Today's sales</Text>
+                <Text style={styles.metricLabel}>Today&apos;s sales</Text>
                 <Text style={styles.metricValue}>
                   {formatPrice(today?.revenue ?? 0)}
                 </Text>
@@ -232,7 +216,15 @@ export default function SellerLiveSalesScreen() {
                   Sales graph · last {DAYS} days
                 </Text>
               </View>
-              <Text style={styles.secondaryText}>Chart placeholder</Text>
+              <SalesBarChart
+                accent={MavoraColors.secondary}
+                height={148}
+                bars={sales.map((day) => ({
+                  label: dayLabel(day.date),
+                  value: day.revenue,
+                }))}
+                emptyLabel="No sales in the last 7 days yet."
+              />
             </View>
             <View style={styles.orderCard}>
               <View style={styles.cardHeading}>

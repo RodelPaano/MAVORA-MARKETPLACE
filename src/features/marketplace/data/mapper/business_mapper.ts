@@ -49,6 +49,9 @@ export function mapStorefrontRecordToModel(
         barangay: branch.barangay,
         municipality: branch.municipality,
         province: branch.province,
+        contact_number: branch.contact_number ?? null,
+        delivery_enabled: Boolean(branch.delivery_enabled),
+        pickup_enabled: Boolean(branch.pickup_enabled),
       })),
   };
 }
@@ -70,6 +73,9 @@ function mapBranchModelToEntity(model: StoreBranchModel): StoreBranchEntity {
     barangay: model.barangay,
     municipality: model.municipality,
     province: model.province,
+    contact_number: model.contact_number,
+    delivery_enabled: model.delivery_enabled,
+    pickup_enabled: model.pickup_enabled,
   };
 }
 

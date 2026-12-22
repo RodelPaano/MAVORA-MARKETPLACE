@@ -20,6 +20,22 @@ export type { PaymentMethodInput } from "@/features/payment/domain/inputs/paymen
 
 /** Supabase operations for seller payment and fulfillment settings. */
 export class PaymentMethodDataSource implements IPaymentMethodDataSource {
+  async fetchBusinesses(ownerId: string): Promise<SellerPaymentBusiness[]> {
+    try {
+      const businesses = await sellerManagementDataSource.fetchBusinesses(ownerId);
+      return businesses.map((business) => ({
+        id: business.id,
+        owner_id: business.ownerId,
+        business_name: business.name,
+        cod_enabled: business.codEnabled,
+        delivery_enabled: business.deliveryEnabled,
+        status: business.status,
+      }));
+    } catch (error) {
+      throw mapError(error);
+    }
+  }
+
   async fetchBranches(businessId: string): Promise<SellerBranchFulfillment[]> {
     try {
       const { data, error } = await requireSupabase()
@@ -176,19 +192,7 @@ const sellerManagementDataSource = new SellerManagementDataSource();
 export async function fetchSellerPaymentBusinesses(
   ownerId: string,
 ): Promise<SellerPaymentBusiness[]> {
-  try {
-    const businesses = await sellerManagementDataSource.fetchBusinesses(ownerId);
-    return businesses.map((business) => ({
-      id: business.id,
-      owner_id: business.ownerId,
-      business_name: business.name,
-      cod_enabled: business.codEnabled,
-      delivery_enabled: business.deliveryEnabled,
-      status: business.status,
-    }));
-  } catch (error) {
-    throw mapError(error);
-  }
+  return dataSource.fetchBusinesses(ownerId);
 }
 
 export async function fetchBusinessBranches(

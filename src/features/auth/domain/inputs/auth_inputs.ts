@@ -11,7 +11,8 @@ export type SignInInput = {
 };
 
 export type ResetPasswordInput = {
-  email: string;
+  email?: string;
+  phone?: string;
 };
 
 export type UpdateProfileInput = {
@@ -22,6 +23,8 @@ export type UpdateProfileInput = {
 export type ConfirmPasswordResetInput = {
   token: string;
   password: string;
+  email?: string;
+  phone?: string;
 };
 
 export type VerifyEmailInput = {

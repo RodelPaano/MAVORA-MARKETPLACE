@@ -41,11 +41,16 @@ export type AdminApplicationModel = {
 
 export type AdminUserModel = {
   id: string;
+  email: string | null;
   fullName: string;
   phone: string | null;
+  avatarUrl: string | null;
   role: string;
   isSuspended: boolean;
+  orderRestrictedUntil: string | null;
   createdAt: string;
+  updatedAt: string | null;
+  lastSignInAt: string | null;
 };
 
 export type AdminCategoryModel = {
@@ -58,10 +63,14 @@ export type AdminCategoryModel = {
 export type AdminSubscriptionPaymentModel = {
   id: string;
   businessName: string;
+  planName: string | null;
   amount: number;
   method: string;
   reference: string | null;
+  receiptPath: string | null;
   status: string;
+  adminNotes: string | null;
+  reviewedAt: string | null;
   createdAt: string;
 };
 

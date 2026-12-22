@@ -15,3 +15,29 @@ export interface MessageSellerInput {
   readonly businessId: string;
   readonly content: string;
 }
+
+export type ConversationIdInput = {
+  readonly conversationId: string;
+};
+
+export type SellerConversationsInput = {
+  readonly businessIds: readonly string[];
+  readonly viewerId: string;
+};
+
+export type ToggleMessageDeleteInput = {
+  readonly conversationId: string;
+  readonly messageId: string;
+};
+
+export type UpdateMessageStatusInput = {
+  readonly conversationId: string;
+  readonly messageIds: string[];
+  readonly status: "read" | "delivered" | "deleted";
+};
+
+export type EditMessageInput = {
+  readonly conversationId: string;
+  readonly messageId: string;
+  readonly content: string;
+};

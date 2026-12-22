@@ -4,6 +4,7 @@ import { imageProcessingService } from "@/core/services/image/image-processing-s
 import { mapError } from "@/core/errors/app-error";
 import { logger } from "@/core/logger";
 import * as supabaseService from "@/core/services/supabase-service";
+import { Platform } from "react-native";
 
 /**
  * Image Upload Service
@@ -31,6 +32,7 @@ export class ImageUploadService {
   // ─────────────────────────────────────
 
   private static readonly MAX_BYTES = 5 * 1024 * 1024; // 5MB
+  private static readonly MAX_PRODUCT_IMAGE_BYTES = 1024 * 1024; // 1MB after compression
 
   // ─────────────────────────────────────────
   // PICK IMAGE
@@ -226,11 +228,12 @@ export class ImageUploadService {
     if (
       extension === "jpg" ||
       extension === "jpeg" ||
-      mimeType === "image/jpeg"
+      mimeType === "image/jpeg" ||
+      !extension && !mimeType
     ) {
       return { extension: ".jpg", contentType: "image/jpeg" };
     }
-    throw new Error("Choose a JPG, PNG, or WebP image.");
+    return { extension: ".jpg", contentType: "image/jpeg" };
   }
 
   // ─────────────────────────────────────────
@@ -254,21 +257,35 @@ export class ImageUploadService {
     mimeType?: string | null,
   ): Promise<string> {
     try {
-      const optimizedUri = await imageProcessingService.optimizeImage(uri, fileName, mimeType);
-      const response = await fetch(optimizedUri);
+      // Product images are always resized and compressed before upload.
+      // Never upload the original picked file.
+      const uploadUri = await imageProcessingService.optimizeImage(
+        uri,
+        fileName,
+        mimeType,
+      );
+      const contentType = "image/jpeg";
+      const extension = ".jpg";
+
+      const response = await fetch(uploadUri);
       if (!response.ok) {
-        throw new Error("Unable to read the optimized product image.");
+        throw new Error("Unable to read the compressed product image.");
       }
-
       const bytes = new Uint8Array(await response.arrayBuffer());
-      if (bytes.length > ImageUploadService.MAX_BYTES) {
-        throw new Error("Optimized image exceeds the 5 MB upload limit.");
+      if (!bytes.length) {
+        throw new Error("The compressed product image is empty.");
+      }
+      if (bytes.length > ImageUploadService.MAX_PRODUCT_IMAGE_BYTES) {
+        throw new Error("Compressed image is still above 1 MB. Choose a smaller image.");
       }
 
-      const path = `${businessId}/${branchId}/${productId}/${crypto.randomUUID()}.jpg`;
+      const path = `${businessId}/${branchId}/${productId}/${crypto.randomUUID()}${extension}`;
+      if (Platform.OS === "web" && uploadUri.startsWith("blob:")) {
+        URL.revokeObjectURL(uploadUri);
+      }
       const { error } = await supabaseService
         .storageBucket(AppConstants.productImagesBucket)
-        .upload(path, bytes, { contentType: "image/jpeg", upsert: false });
+        .upload(path, bytes, { contentType, upsert: false });
       if (error) throw mapError(error);
       return path;
     } catch (error) {
@@ -310,10 +327,36 @@ export class ImageUploadService {
     mimeType?: string | null,
   ): Promise<string> {
     try {
-      const optimizedUri = await imageProcessingService.optimizeImage(uri, fileName, mimeType);
-      const response = await fetch(optimizedUri);
+      let uploadUri = uri;
+      let contentType = "image/jpeg";
+      let extension = ".jpg";
+
+      try {
+        uploadUri = await imageProcessingService.optimizeImage(uri, fileName, mimeType);
+      } catch (optimizeError) {
+        // The picker can return a URI that the optimizer cannot read (for
+        // example a web blob URI). Upload the picked bytes directly instead of
+        // failing.
+        const imageType = this._uriImageType(
+          fileName,
+          mimeType ?? "image/jpeg",
+        );
+        contentType = imageType.contentType;
+        extension = imageType.extension;
+      }
+
+      const response = await fetch(uploadUri);
       if (!response.ok) {
         throw new Error("Unable to read the optimized store logo.");
+      }
+      if (Platform.OS === "web") {
+        const responseType = response.headers.get("content-type")?.split(";")[0]?.trim();
+        if (responseType?.startsWith("image/")) {
+          contentType = responseType;
+          if (responseType === "image/png") extension = ".png";
+          else if (responseType === "image/webp") extension = ".webp";
+          else extension = ".jpg";
+        }
       }
 
       const bytes = new Uint8Array(await response.arrayBuffer());
@@ -321,10 +364,10 @@ export class ImageUploadService {
         throw new Error("Optimized logo exceeds the 5 MB upload limit.");
       }
 
-      const path = `${businessId}/store-logo-${crypto.randomUUID()}.jpg`;
+      const path = `${businessId}/store-logo-${crypto.randomUUID()}${extension}`;
       const { error } = await supabaseService
         .storageBucket(AppConstants.businessLogosBucket)
-        .upload(path, bytes, { contentType: "image/jpeg", upsert: false });
+        .upload(path, bytes, { contentType, upsert: false });
       if (error) throw mapError(error);
       return path;
     } catch (error) {

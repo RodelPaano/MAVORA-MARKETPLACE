@@ -61,11 +61,15 @@ export default function SellerAnalyticsScreen() {
   const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
-    if (!user?.id) {
-      setIsLoading(false);
-      return;
-    }
     let active = true;
+    if (!user?.id) {
+      void Promise.resolve().then(() => {
+        if (active) setIsLoading(false);
+      });
+      return () => {
+        active = false;
+      };
+    }
     fetchSellerBusinesses(user.id)
       .then((result) => {
         if (!active) return;
@@ -106,7 +110,13 @@ export default function SellerAnalyticsScreen() {
   }, [businessId, days]);
 
   useEffect(() => {
-    void load();
+    let active = true;
+    void Promise.resolve().then(() => {
+      if (active) return load();
+    });
+    return () => {
+      active = false;
+    };
   }, [load]);
 
   return (

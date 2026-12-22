@@ -12,6 +12,10 @@ export type AppErrorKind =
   | "email_already_exists"
   | "session_expired"
   | "unauthenticated"
+  | "staff_permission_denied"
+  | "staff_not_found"
+  | "branch_not_found"
+  | "branch_not_assigned"
   | "account_suspended"
   | "configuration"
   | "email_not_confirmed"
@@ -294,6 +298,119 @@ function fromPostgrest(error: unknown): AppError {
   const raw = messageOf(error);
   const msg = raw.toLowerCase();
 
+  if (msg.includes("business_member_limit_reached")) {
+    return ValidationError(
+      "You reached the staff limit for your plan. Upgrade your plan to add more staff.",
+    );
+  }
+  if (msg.includes("business_owner_required")) {
+    return ValidationError("Only a business owner can manage staff.");
+  }
+  if (msg.includes("business_owner_is_implicit_member")) {
+    return ValidationError("The business owner already has full access.");
+  }
+  if (msg.includes("staff_permission_denied")) {
+    return new AppError(
+      "staff_permission_denied",
+      "You do not have permission to do this.",
+    );
+  }
+  if (msg.includes("staff_not_found")) {
+    return new AppError("staff_not_found", "That staff member was not found.");
+  }
+  if (msg.includes("invalid_staff_role")) {
+    return ValidationError("Choose a valid staff role.");
+  }
+  if (msg.includes("invalid_staff_permission")) {
+    return ValidationError("Choose a valid staff permission.");
+  }
+  if (msg.includes("branch_not_assigned") || msg.includes("staff_branch_consistency")) {
+    return new AppError(
+      "branch_not_assigned",
+      "This staff member is not assigned to that branch.",
+    );
+  }
+  if (msg.includes("branch_not_found")) {
+    return new AppError("branch_not_found", "That branch was not found.");
+  }
+  if (msg.includes("not_authenticated")) {
+    return UnauthenticatedError();
+  }
+  if (msg.includes("business_not_found")) {
+    return ValidationError("Business not found.");
+  }
+  if (msg.includes("member_not_found")) {
+    return ValidationError(
+      "No MAVORA account uses that email yet. Create an invite link instead.",
+    );
+  }
+  if (msg.includes("business_member_not_found")) {
+    return ValidationError("That staff member was not found.");
+  }
+  if (
+    msg.includes("invalid_member_role") ||
+    msg.includes("invalid_member")
+  ) {
+    return ValidationError("Enter valid staff details.");
+  }
+  if (msg.includes("staff_invite_not_found") || msg.includes("invalid_staff_invite")) {
+    return ValidationError("This invite link is invalid.");
+  }
+  if (msg.includes("invalid_staff_invite_branch")) {
+    return ValidationError("Choose a valid branch for this staff.");
+  }
+  if (msg.includes("staff_invite_expired")) {
+    return ValidationError(
+      "This invite link has expired. Ask the seller for a new link.",
+    );
+  }
+  if (msg.includes("staff_invite_revoked")) {
+    return ValidationError("This invite link was cancelled by the seller.");
+  }
+  if (msg.includes("staff_invite_already_accepted")) {
+    return ValidationError("This invite link was already used.");
+  }
+  if (msg.includes("staff_invite_email_mismatch")) {
+    return ValidationError(
+      "This invite was sent to a different email. Sign in with that email to accept it.",
+    );
+  }
+  if (msg.includes("staff_invite_declined")) {
+    return ValidationError("This invite was declined.");
+  }
+  if (msg.includes("staff_invite_already_exists")) {
+    return ValidationError(
+      "A pending invitation already exists for this email address.",
+    );
+  }
+  if (msg.includes("staff_already_exists")) {
+    return ValidationError(
+      "This person is already a staff member of this business.",
+    );
+  }
+  if (msg.includes("product_image_limit_reached")) {
+    return ValidationError(
+      "You reached the photo limit for your plan. Remove a photo or upgrade your plan to add more.",
+    );
+  }
+  if (msg.includes("product_limit_reached")) {
+    return ValidationError(
+      "You reached the product limit for your plan. Upgrade your plan to add more products.",
+    );
+  }
+  if (msg.includes("branch_limit_reached")) {
+    return ValidationError(
+      "You reached the branch limit for your plan. Upgrade your plan to add more branches.",
+    );
+  }
+  if (msg.includes("messaging_not_available") || msg.includes("messaging is not available")) {
+    return ValidationError(
+      "This seller does not accept messages on the current plan.",
+    );
+  }
+  if (msg.includes("duplicate_message")) {
+    return ValidationError("Please wait a moment before sending the same message again.");
+  }
   if (msg.includes("online orders are not available"))
     return StoreNotAcceptingOrdersError();
   if (msg.includes("booking is not enabled"))
@@ -304,7 +421,7 @@ function fromPostgrest(error: unknown): AppError {
   if (msg.includes("branch not found or inactive"))
     return BranchInactiveError();
   if (msg.includes("no delivery zone")) return NoDeliveryZoneError();
-  if (msg.includes("subscription is not active"))
+  if (msg.includes("subscription is not active") || msg.includes("subscription_inactive"))
     return SubscriptionInactiveError();
   if (msg.includes("your subscription has ended"))
     return SubscriptionInactiveError();

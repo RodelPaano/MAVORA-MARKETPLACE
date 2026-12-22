@@ -20,6 +20,7 @@ type PlanRow = {
   monthly_price: number | string;
   trial_days: number | null;
   features: unknown;
+  business_limit: number | null;
   branch_limit: number | null;
   staff_limit: number | null;
   product_limit: number | null;
@@ -39,7 +40,7 @@ export class SellerRenewalDataSource implements ISellerRenewalDataSource {
       const { data, error } = await requireSupabase()
         .from(AppTables.subscriptionPlans)
         .select(
-          "id, plan_name, description, monthly_price, trial_days, features, branch_limit, staff_limit, product_limit, product_image_limit",
+          "id, plan_name, description, monthly_price, trial_days, features, business_limit, branch_limit, staff_limit, product_limit, product_image_limit",
         )
         .eq("is_active", true)
         .order("monthly_price", { ascending: true });
@@ -51,6 +52,7 @@ export class SellerRenewalDataSource implements ISellerRenewalDataSource {
         monthlyPrice: Number(row.monthly_price),
         trialDays: row.trial_days ?? 0,
         features: toFeatures(row.features),
+        businessLimit: row.business_limit,
         branchLimit: row.branch_limit,
         staffLimit: row.staff_limit,
         productLimit: row.product_limit,

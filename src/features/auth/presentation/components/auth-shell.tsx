@@ -1,5 +1,5 @@
 import { Ionicons } from "@expo/vector-icons";
-import { useEffect, useRef, useState, type ReactNode } from "react";
+import { useEffect, useState, type ReactNode } from "react";
 import {
   Animated,
   Platform,
@@ -49,7 +49,7 @@ type AuthShellProps = {
 export function AuthShell({ eyebrow, title, subtitle, children }: AuthShellProps) {
   const { width } = useWindowDimensions();
   const isWide = width >= 900;
-  const entrance = useRef(new Animated.Value(0)).current;
+  const [entrance] = useState(() => new Animated.Value(0));
 
   useEffect(() => {
     const animation = Animated.timing(entrance, {

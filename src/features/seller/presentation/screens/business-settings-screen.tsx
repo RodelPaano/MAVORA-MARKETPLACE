@@ -45,6 +45,8 @@ import {
   type SellerSubscriptionOverview,
 } from "@/features/subscription/presentation/controllers/subscription.controller";
 import {
+  getStoreFontFamily,
+  getStoreThemePalette,
   normalizeStoreFont,
   normalizeStoreTheme,
   STORE_FONTS,
@@ -52,6 +54,7 @@ import {
   type StoreFontId,
   type StoreThemeId,
 } from "@/constants/store-customization";
+import { useMavoraTheme } from "@/features/shared/presentation/theme/theme-provider";
 
 const initialForm = {
   provider: "",
@@ -67,6 +70,7 @@ function isRemoteUrl(path: string | null | undefined) {
 
 export function BusinessSettingsScreen() {
   const { user } = useAuth();
+  const { isDark } = useMavoraTheme();
   const router = useRouter();
   const userId = user?.id;
   const [plans, setPlans] = useState<SellerSubscriptionOverview[]>([]);
@@ -107,6 +111,8 @@ export function BusinessSettingsScreen() {
       (businessPlan.features.includes("store_customization") ||
         /business plus|enterprise/i.test(businessPlan.planName)),
   );
+  const lookPreviewTheme = getStoreThemePalette(storeTheme, isDark);
+  const lookPreviewFont = getStoreFontFamily(storeFont);
 
   useEffect(() => {
     if (!userId) return;
@@ -583,7 +589,7 @@ export function BusinessSettingsScreen() {
                   value={selectedBusiness.cod_enabled}
                   disabled={isChangingCod}
                   onValueChange={(enabled) => void saveCodSetting(enabled)}
-                  trackColor={{ true: MavoraColors.secondary, false: "#D8D2CC" }}
+                  trackColor={{ true: MavoraColors.secondary, false: MavoraColors.divider }}
                 />
               </View>
               <View style={styles.settingDivider} />
@@ -598,7 +604,7 @@ export function BusinessSettingsScreen() {
                   value={selectedBusiness.delivery_enabled}
                   disabled={isChangingDelivery}
                   onValueChange={(enabled) => void saveDeliverySetting(enabled)}
-                  trackColor={{ true: MavoraColors.secondary, false: "#D8D2CC" }}
+                  trackColor={{ true: MavoraColors.secondary, false: MavoraColors.divider }}
                 />
               </View>
             </View>
@@ -732,16 +738,16 @@ export function BusinessSettingsScreen() {
                   style={[
                     styles.lookPreview,
                     {
-                      backgroundColor: STORE_THEMES.find((item) => item.id === storeTheme)?.background,
-                      borderColor: STORE_THEMES.find((item) => item.id === storeTheme)?.border,
+                      backgroundColor: lookPreviewTheme.background,
+                      borderColor: lookPreviewTheme.border,
                     },
                   ]}>
                   <Text
                     style={[
                       styles.lookPreviewTitle,
                       {
-                        color: STORE_THEMES.find((item) => item.id === storeTheme)?.accent,
-                        fontFamily: STORE_FONTS.find((item) => item.id === storeFont)?.fontFamily,
+                        color: lookPreviewTheme.accent,
+                        fontFamily: lookPreviewFont,
                       },
                     ]}>
                     {selectedBusiness?.business_name ?? "Your store"}
@@ -750,8 +756,8 @@ export function BusinessSettingsScreen() {
                     style={[
                       styles.lookPreviewText,
                       {
-                        color: STORE_THEMES.find((item) => item.id === storeTheme)?.text,
-                        fontFamily: STORE_FONTS.find((item) => item.id === storeFont)?.fontFamily,
+                        color: lookPreviewTheme.text,
+                        fontFamily: lookPreviewFont,
                       },
                     ]}>
                     Product name preview · ₱199.00
@@ -793,7 +799,7 @@ export function BusinessSettingsScreen() {
                     onValueChange={(enabled) =>
                       void saveBranchSettings(branch, { pickup_enabled: enabled })
                     }
-                    trackColor={{ true: MavoraColors.secondary, false: "#D8D2CC" }}
+                    trackColor={{ true: MavoraColors.secondary, false: MavoraColors.divider }}
                   />
                 </View>
                 <View style={styles.branchSettingRow}>
@@ -804,7 +810,7 @@ export function BusinessSettingsScreen() {
                     onValueChange={(enabled) =>
                       void saveBranchSettings(branch, { delivery_enabled: enabled })
                     }
-                    trackColor={{ true: MavoraColors.secondary, false: "#D8D2CC" }}
+                    trackColor={{ true: MavoraColors.secondary, false: MavoraColors.divider }}
                   />
                 </View>
                 <View style={styles.deliveryFeeRow}>
@@ -958,7 +964,7 @@ export function BusinessSettingsScreen() {
                 onValueChange={(is_enabled) =>
                   setForm((current) => ({ ...current, is_enabled }))
                 }
-                trackColor={{ true: MavoraColors.secondary, false: "#D8D2CC" }}
+                trackColor={{ true: MavoraColors.secondary, false: MavoraColors.divider }}
               />
             </View>
             <View style={styles.formActions}>

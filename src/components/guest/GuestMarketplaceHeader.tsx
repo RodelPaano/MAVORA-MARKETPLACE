@@ -3,7 +3,6 @@ import { Ionicons } from "@expo/vector-icons";
 import { Pressable, StyleSheet, Text, TextInput, View } from "react-native";
 
 import { MavoraLogo } from "@/components/brand/mavora-logo";
-import { useUnreadBadges } from "@/features/shared/presentation/unread-badges";
 
 interface GuestMarketplaceHeaderProps {
   isDesktop: boolean;
@@ -28,8 +27,6 @@ export const GuestMarketplaceHeader = ({
   onNotificationsPress,
   onBecomeSellerPress,
 }: GuestMarketplaceHeaderProps) => {
-  const { notifications: unreadNotifications, clearNotifications } = useUnreadBadges();
-
   return (
     <View
       style={[
@@ -45,35 +42,7 @@ export const GuestMarketplaceHeader = ({
         ) : (
           <MavoraLogo size={isCompact ? 32 : 38} />
         )}
-        {!isDesktop ? (
-          <View style={styles.topActions}>
-            <Pressable
-              accessibilityRole="button"
-              accessibilityLabel={`Notifications${unreadNotifications > 0 ? `, ${unreadNotifications} unread` : ""}`}
-              onPress={() => {
-                clearNotifications();
-                onNotificationsPress?.();
-              }}
-              style={({ pressed }) => [
-                styles.bellButton,
-                isCompact && styles.bellButtonCompact,
-                pressed && { opacity: 0.7 },
-              ]}>
-              <Ionicons
-                name="notifications-outline"
-                size={isCompact ? 17 : 19}
-                color={MavoraColors.textPrimary}
-              />
-              {unreadNotifications > 0 ? (
-                <View style={styles.bellBadge}>
-                  <Text style={styles.bellBadgeText}>
-                    {unreadNotifications > 9 ? "9+" : unreadNotifications}
-                  </Text>
-                </View>
-              ) : null}
-            </Pressable>
-          </View>
-        ) : null}
+        {!isDesktop ? <View style={styles.topActions} /> : null}
       </View>
       {!isDesktop ? (
         <Text

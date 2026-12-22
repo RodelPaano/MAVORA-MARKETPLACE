@@ -4,6 +4,7 @@ import type {
   SearchProductsInput,
 } from "../../domain/inputs/product_inputs";
 import type {
+  MarketplaceFeedEntity,
   ProductDetailsEntity,
   ProductEntity,
 } from "../../domain/entities/product_entity";
@@ -27,6 +28,15 @@ export class ProductRepositoryImpl implements IProductRepository {
     };
     const models = await this.dataSource.searchProducts(request);
     return models.map(mapProductModelToEntity);
+  }
+
+  async getMarketplaceFeed(seed: string): Promise<MarketplaceFeedEntity | null> {
+    const model = await this.dataSource.getMarketplaceFeed(seed);
+    if (!model) return null;
+    return {
+      products: model.products.map(mapProductModelToEntity),
+      popularProducts: model.popularProducts.map(mapProductModelToEntity),
+    };
   }
 
   async getProductDetails(

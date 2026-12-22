@@ -1,3 +1,13 @@
+export type PlatformSummaryEntity = {
+  subscriptionRevenue: number;
+  pendingPayments: number;
+  activeBusinesses: number;
+  trialBusinesses: number;
+  suspendedBusinesses: number;
+  totalOrders: number;
+  orderRevenue: number;
+};
+
 export type AdminBusinessEntity = {
   id: string;
   name: string;
@@ -31,11 +41,16 @@ export type AdminApplicationEntity = {
 
 export type AdminUserEntity = {
   id: string;
+  email: string | null;
   fullName: string;
   phone: string | null;
+  avatarUrl: string | null;
   role: string;
   isSuspended: boolean;
+  orderRestrictedUntil: string | null;
   createdAt: string;
+  updatedAt: string | null;
+  lastSignInAt: string | null;
 };
 
 export type AdminCategoryEntity = {
@@ -43,4 +58,18 @@ export type AdminCategoryEntity = {
   name: string;
   slug: string;
   isActive: boolean;
+};
+
+export type AdminSubscriptionPaymentEntity = {
+  id: string;
+  businessName: string;
+  planName: string | null;
+  amount: number;
+  method: string;
+  reference: string | null;
+  receiptPath: string | null;
+  status: string;
+  adminNotes: string | null;
+  reviewedAt: string | null;
+  createdAt: string;
 };

@@ -13,6 +13,8 @@ export type RawBranchProductDto = {
 export type RawFavoriteBusinessDto = {
   business_name: string;
   logo_url: string | null;
+  store_theme?: string | null;
+  store_font?: string | null;
 };
 
 export type RawFavoriteRowDto = {

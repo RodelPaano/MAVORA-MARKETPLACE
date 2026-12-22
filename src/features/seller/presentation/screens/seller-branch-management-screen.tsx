@@ -1,7 +1,8 @@
 import { Ionicons } from "@expo/vector-icons";
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import {
   ActivityIndicator,
+  Alert,
   Pressable,
   ScrollView,
   StyleSheet,
@@ -70,6 +71,7 @@ export function SellerBranchManagementScreen() {
   const [showForm, setShowForm] = useState(false);
   const [isLoading, setIsLoading] = useState(true);
   const [isSaving, setIsSaving] = useState(false);
+  const saveBranchInFlightRef = useRef(false);
   const [changingBranchId, setChangingBranchId] = useState<string | null>(null);
   const [pinningBranchId, setPinningBranchId] = useState<string | null>(null);
   const [pinForm, setPinForm] = useState({ latitude: "", longitude: "" });
@@ -128,18 +130,31 @@ export function SellerBranchManagementScreen() {
 
   const saveBranch = async () => {
     if (!businessId) return;
+    if (saveBranchInFlightRef.current) {
+      Alert.alert(
+        "Branch request already in progress",
+        "Please wait. Do not tap Create branch again.",
+      );
+      return;
+    }
     const coordinates = readCoordinates(form.latitude, form.longitude);
     if ("error" in coordinates) {
       setError(coordinates.error);
       return;
     }
+    if (!form.name.trim()) {
+      Alert.alert("Check branch details", "Enter a branch name.");
+      return;
+    }
 
+    saveBranchInFlightRef.current = true;
     setIsSaving(true);
     setError(null);
     setNotice(null);
     try {
       await createSellerBranch({
         businessId,
+        branchType: selectedBusiness?.businessType ?? null,
         name: form.name,
         address: form.address,
         barangay: form.barangay,
@@ -154,8 +169,14 @@ export function SellerBranchManagementScreen() {
       setBranches(await fetchSellerBranches(businessId));
       setNotice("Branch added. Your plan's branch limit is enforced by the server.");
     } catch (cause) {
-      setError(cause instanceof Error ? cause.message : "Unable to add this branch.");
+      const message =
+        cause instanceof Error ? cause.message : "Unable to add this branch.";
+      setError(message);
+      if (/already exists|branch type|main branch|too many|limit/i.test(message)) {
+        Alert.alert("Branch not added", message);
+      }
     } finally {
+      saveBranchInFlightRef.current = false;
       setIsSaving(false);
     }
   };
@@ -170,7 +191,7 @@ export function SellerBranchManagementScreen() {
     setPinningBranchId((current) => (current === branch.id ? null : branch.id));
   };
 
-  const useCurrentPosition = async () => {
+  const applyCurrentPosition = async () => {
     setIsLocating(true);
     setError(null);
     try {
@@ -319,6 +340,17 @@ export function SellerBranchManagementScreen() {
           {showForm ? (
             <View style={styles.card}>
               <Text style={styles.cardTitle}>New location</Text>
+              <View style={styles.typeNotice}>
+                <Ionicons
+                  name="shield-checkmark-outline"
+                  size={15}
+                  color={MavoraColors.secondary}
+                />
+                <Text style={styles.typeNoticeText}>
+                  Branch type: {selectedBusiness?.businessType || "Same as the main branch"}.
+                  A branch must match the main branch business type.
+                </Text>
+              </View>
               <TextInput
                 value={form.name}
                 onChangeText={(name) => setForm((current) => ({ ...current, name }))}
@@ -478,7 +510,7 @@ export function SellerBranchManagementScreen() {
                         <Pressable
                           accessibilityRole="button"
                           disabled={isLocating}
-                          onPress={() => void useCurrentPosition()}
+                          onPress={() => void applyCurrentPosition()}
                           style={[styles.pinSecondary, isLocating && styles.disabledButton]}>
                           {isLocating ? (
                             <ActivityIndicator size="small" color={MavoraColors.secondary} />
@@ -560,6 +592,21 @@ const styles = StyleSheet.create({
     backgroundColor: "#FFFFFF",
   },
   cardTitle: { color: MavoraColors.textPrimary, fontSize: 14, fontWeight: "800" },
+  typeNotice: {
+    flexDirection: "row",
+    alignItems: "flex-start",
+    gap: 7,
+    marginTop: 8,
+    padding: 10,
+    borderRadius: 10,
+    backgroundColor: "#EAF3EE",
+  },
+  typeNoticeText: {
+    flex: 1,
+    color: MavoraColors.textSecondary,
+    fontSize: 11,
+    lineHeight: 16,
+  },
   summaryCard: {
     flexDirection: "row",
     alignItems: "center",

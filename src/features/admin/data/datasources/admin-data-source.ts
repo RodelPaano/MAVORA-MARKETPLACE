@@ -1,11 +1,12 @@
-import { AppTables } from "@/core/constants/app-tables";
+import { AppConstants } from "@/core/constants/app-constants";
+import { AppRpc, AppTables } from "@/core/constants/app-tables";
 import { mapError } from "@/core/errors/app-error";
-import { guardedRpc, requireSupabase } from "@/core/services/supabase-service";
+import { createSignedUrl, guardedRpc, requireSupabase } from "@/core/services/supabase-service";
 import type {
   AdminBusinessRowDto as RawBusinessRow,
   AdminOrderRowDto as RawOrderRow,
   AdminApplicationRowDto as RawApplicationRow,
-  AdminProfileRowDto as RawProfileRow,
+  AdminUserRpcRowDto as RawUserRow,
   AdminCategoryRowDto as RawCategoryRow,
   AdminPaymentRowDto as RawPaymentRow,
 } from "@/features/admin/data/dto/responses/admin-dto";
@@ -218,21 +219,45 @@ export class AdminDataSource implements IAdminDataSource {
 
   async fetchUsers(): Promise<AdminUser[]> {
     try {
-      const { data, error } = await requireSupabase()
-        .from(AppTables.profiles)
-        .select("id, full_name, phone_number, role, is_suspended, created_at")
-        .order("created_at", { ascending: false })
-        .limit(200);
+      const { data, error } = await guardedRpc(AppRpc.adminListUsers);
       if (error) throw error;
 
-      return ((data ?? []) as RawProfileRow[]).map((row) => ({
+      return ((data ?? []) as RawUserRow[]).map((row) => ({
         id: row.id,
+        email: row.email,
         fullName: row.full_name?.trim() || "No name set",
         phone: row.phone_number,
+        avatarUrl: row.avatar_url,
         role: row.role,
         isSuspended: row.is_suspended,
+        orderRestrictedUntil: row.order_restricted_until,
         createdAt: row.created_at,
+        updatedAt: row.updated_at,
+        lastSignInAt: row.last_sign_in_at,
       }));
+    } catch (error) {
+      throw mapError(error);
+    }
+  }
+
+  async setUserSuspended(userId: string, suspended: boolean): Promise<void> {
+    try {
+      const { error } = await guardedRpc(AppRpc.adminSetUserSuspended, {
+        p_user_id: userId,
+        p_suspended: suspended,
+      });
+      if (error) throw error;
+    } catch (error) {
+      throw mapError(error);
+    }
+  }
+
+  async deleteUser(userId: string): Promise<void> {
+    try {
+      const { error } = await guardedRpc(AppRpc.adminDeleteUser, {
+        p_user_id: userId,
+      });
+      if (error) throw error;
     } catch (error) {
       throw mapError(error);
     }
@@ -292,7 +317,7 @@ export class AdminDataSource implements IAdminDataSource {
       const { data, error } = await requireSupabase()
         .from(AppTables.subscriptionPayments)
         .select(
-          "id, amount, payment_method, reference_number, status, created_at, businesses(business_name)",
+          "id, amount, payment_method, reference_number, receipt_url, admin_notes, reviewed_at, status, created_at, businesses(business_name), subscription_plans(plan_name)",
         )
         .order("created_at", { ascending: false })
         .limit(100);
@@ -302,16 +327,35 @@ export class AdminDataSource implements IAdminDataSource {
         const business = Array.isArray(row.businesses)
           ? row.businesses[0] ?? null
           : row.businesses;
+        const plan = Array.isArray(row.subscription_plans)
+          ? row.subscription_plans[0] ?? null
+          : row.subscription_plans;
         return {
           id: row.id,
           businessName: business?.business_name ?? "Business",
+          planName: plan?.plan_name ?? null,
           amount: Number(row.amount),
           method: row.payment_method,
           reference: row.reference_number,
+          receiptPath: row.receipt_url?.trim() ? row.receipt_url : null,
           status: row.status,
+          adminNotes: row.admin_notes,
+          reviewedAt: row.reviewed_at,
           createdAt: row.created_at,
         };
       });
+    } catch (error) {
+      throw mapError(error);
+    }
+  }
+
+  async getSubscriptionReceiptUrl(storagePath: string): Promise<string> {
+    try {
+      return await createSignedUrl(
+        AppConstants.paymentReceiptsBucket,
+        storagePath,
+        300,
+      );
     } catch (error) {
       throw mapError(error);
     }
@@ -376,6 +420,17 @@ export async function fetchAdminUsers(): Promise<AdminUser[]> {
   return dataSource.fetchUsers();
 }
 
+export async function setAdminUserSuspended(
+  userId: string,
+  suspended: boolean,
+): Promise<void> {
+  await dataSource.setUserSuspended(userId, suspended);
+}
+
+export async function deleteAdminUser(userId: string): Promise<void> {
+  await dataSource.deleteUser(userId);
+}
+
 export async function fetchAdminCategories(): Promise<AdminCategory[]> {
   return dataSource.fetchCategories();
 }
@@ -395,6 +450,12 @@ export async function fetchAdminSubscriptionPayments(): Promise<
   AdminSubscriptionPayment[]
 > {
   return dataSource.fetchSubscriptionPayments();
+}
+
+export async function fetchAdminSubscriptionReceiptUrl(
+  storagePath: string,
+): Promise<string> {
+  return dataSource.getSubscriptionReceiptUrl(storagePath);
 }
 
 export async function reviewSubscriptionPayment(

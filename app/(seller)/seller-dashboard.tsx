@@ -248,23 +248,38 @@ function StatCard({
   detail,
   icon,
   tone,
+  compact = false,
 }: {
   label: string;
   value: string;
   detail: string;
   icon: keyof typeof Ionicons.glyphMap;
   tone: DashboardAction["tone"];
+  compact?: boolean;
 }) {
   return (
-    <View style={styles.statCard}>
-      <View style={[styles.statIcon, styles[`${tone}Icon`]]}>
-        <Ionicons name={icon} size={17} color={styles[`${tone}Color`].color} />
+    <View style={[styles.statCard, compact && styles.statCardCompact]}>
+      <View
+        style={[
+          styles.statIcon,
+          compact && styles.statIconCompact,
+          styles[`${tone}Icon`],
+        ]}>
+        <Ionicons
+          name={icon}
+          size={compact ? 15 : 17}
+          color={styles[`${tone}Color`].color}
+        />
       </View>
-      <Text style={styles.statLabel}>{label}</Text>
-      <Text numberOfLines={1} style={styles.statValue}>
+      <Text style={[styles.statLabel, compact && styles.statLabelCompact]}>{label}</Text>
+      <Text
+        numberOfLines={1}
+        style={[styles.statValue, compact && styles.statValueCompact]}>
         {value}
       </Text>
-      <Text style={styles.statDetail}>{detail}</Text>
+      <Text style={[styles.statDetail, compact && styles.statDetailCompact]}>
+        {detail}
+      </Text>
     </View>
   );
 }
@@ -317,8 +332,15 @@ export default function SellerDashboardScreen() {
 
   useEffect(() => {
     if (!userId) return;
-    setIsLoading(true);
-    void loadDashboard();
+    let active = true;
+    void Promise.resolve().then(() => {
+      if (!active) return;
+      setIsLoading(true);
+      return loadDashboard();
+    });
+    return () => {
+      active = false;
+    };
   }, [loadDashboard, userId]);
 
   // Live notification: a new order pops up on the dashboard by itself.
@@ -352,9 +374,10 @@ export default function SellerDashboardScreen() {
       ).length,
     [data.orders],
   );
-  const actionColumns = width >= 1120 ? 3 : width >= 680 ? 2 : 1;
-  const actionCardBasis =
-    actionColumns === 3 ? "31.6%" : actionColumns === 2 ? "48.5%" : "100%";
+  const isCompact = width < 640;
+  const isChartCompact = isCompact;
+  const actionColumns = width >= 1120 ? 3 : 2;
+  const actionCardBasis = actionColumns === 3 ? "31.5%" : "47.5%";
   const availableActions = dashboardActions.filter(
     (action) => !action.feature || workspace.features.has(action.feature),
   );
@@ -367,10 +390,9 @@ export default function SellerDashboardScreen() {
   const lockedPlanFeatures = planFeatureCatalog.filter(
     (feature) => !workspace.features.has(feature.key),
   );
-  const statColumns = width >= 1120 ? 4 : width >= 680 ? 2 : 1;
-  const statCardBasis =
-    statColumns === 4 ? "23.5%" : statColumns === 2 ? "48.5%" : "100%";
-  const chartBasis = width >= 900 ? "48.9%" : "100%";
+  const statColumns = width >= 1120 ? 4 : 2;
+  const statCardBasis = statColumns === 4 ? "22.8%" : "47.5%";
+  const chartBasis = "47.5%";
   const last7Days = data.dailySales.slice(-7);
   const monthSales = data.dailySales.reduce((sum, day) => sum + day.revenue, 0);
   const monthOrders = data.dailySales.reduce((sum, day) => sum + day.orders, 0);
@@ -753,6 +775,7 @@ export default function SellerDashboardScreen() {
             detail={`${openOrderCount} need action`}
             icon="receipt-outline"
             tone="green"
+            compact={isCompact}
           />
         </View>
         <View style={[styles.statCell, { flexBasis: statCardBasis }]}>
@@ -762,6 +785,7 @@ export default function SellerDashboardScreen() {
             detail="Last 30 days"
             icon="trending-up-outline"
             tone="blue"
+            compact={isCompact}
           />
         </View>
         <View style={[styles.statCell, { flexBasis: statCardBasis }]}>
@@ -771,6 +795,7 @@ export default function SellerDashboardScreen() {
             detail={`Stock on hand ${formatPrice(data.stockCost)}`}
             icon="wallet-outline"
             tone="orange"
+            compact={isCompact}
           />
         </View>
         <View style={[styles.statCell, { flexBasis: statCardBasis }]}>
@@ -780,18 +805,25 @@ export default function SellerDashboardScreen() {
             detail="Sales minus expenses"
             icon="sparkles-outline"
             tone="purple"
+            compact={isCompact}
           />
         </View>
       </View>
 
       <View style={styles.chartGrid}>
-        <View style={[styles.chartCard, { flexBasis: chartBasis }]}>
-          <View style={styles.chartHeading}>
+        <View
+          style={[
+            styles.chartCard,
+            isCompact && styles.chartCardCompact,
+            { flexBasis: chartBasis },
+          ]}>
+          <View style={[styles.chartHeading, isCompact && styles.chartHeadingCompact]}>
             <Text style={styles.chartTitle}>Sales overview</Text>
             <Text style={styles.chartCaption}>Last 7 days</Text>
           </View>
           <LineTrendChart
             accent={workspace.theme.accent}
+            height={isCompact ? 92 : 148}
             points={last7Days.map((day) => ({
               label: weekday(day.date),
               value: day.revenue,
@@ -799,14 +831,19 @@ export default function SellerDashboardScreen() {
           />
         </View>
 
-        <View style={[styles.chartCard, { flexBasis: chartBasis }]}>
-          <View style={styles.chartHeading}>
+        <View
+          style={[
+            styles.chartCard,
+            isCompact && styles.chartCardCompact,
+            { flexBasis: chartBasis },
+          ]}>
+          <View style={[styles.chartHeading, isCompact && styles.chartHeadingCompact]}>
             <Text style={styles.chartTitle}>Orders overview</Text>
             <Text style={styles.chartCaption}>Last 7 days</Text>
           </View>
           <SalesBarChart
             accent={workspace.theme.accent}
-            height={148}
+            height={isCompact ? 92 : 148}
             bars={last7Days.map((day) => ({
               label: weekday(day.date),
               value: day.orders,
@@ -815,20 +852,35 @@ export default function SellerDashboardScreen() {
           />
         </View>
 
-        <View style={[styles.chartCard, { flexBasis: chartBasis }]}>
-          <View style={styles.chartHeading}>
+        <View
+          style={[
+            styles.chartCard,
+            isCompact && styles.chartCardCompact,
+            { flexBasis: chartBasis },
+          ]}>
+          <View style={[styles.chartHeading, isCompact && styles.chartHeadingCompact]}>
             <Text style={styles.chartTitle}>Top products</Text>
             <Text style={styles.chartCaption}>Last 30 days</Text>
           </View>
-          <DonutChart slices={productSlices} emptyLabel="No product sales yet." />
+          <DonutChart
+            compact={isChartCompact}
+            slices={productSlices}
+            emptyLabel="No product sales yet."
+          />
         </View>
 
-        <View style={[styles.chartCard, { flexBasis: chartBasis }]}>
-          <View style={styles.chartHeading}>
+        <View
+          style={[
+            styles.chartCard,
+            isCompact && styles.chartCardCompact,
+            { flexBasis: chartBasis },
+          ]}>
+          <View style={[styles.chartHeading, isCompact && styles.chartHeadingCompact]}>
             <Text style={styles.chartTitle}>Expenses by category</Text>
             <Text style={styles.chartCaption}>Automatic</Text>
           </View>
           <DonutChart
+            compact={isChartCompact}
             slices={expenseSlices}
             centerLabel={formatPrice(expenseTotal)}
             emptyLabel="No expenses logged yet."
@@ -944,27 +996,42 @@ export default function SellerDashboardScreen() {
             onPress={() => router.push(action.route)}
             style={({ pressed }) => [
               styles.actionCard,
+              isCompact && styles.actionCardCompact,
               { flexBasis: actionCardBasis },
               pressed && styles.actionCardPressed,
             ]}>
-            <View style={[styles.actionIcon, styles[`${action.tone}Icon`]]}>
+            <View
+              style={[
+                styles.actionIcon,
+                isCompact && styles.actionIconCompact,
+                styles[`${action.tone}Icon`],
+              ]}>
               <Ionicons
                 name={action.icon}
-                size={20}
+                size={isCompact ? 17 : 20}
                 color={styles[`${action.tone}Color`].color}
               />
             </View>
-            <View style={styles.actionCopy}>
-              <Text style={styles.actionTitle}>{action.title}</Text>
-              <Text numberOfLines={1} style={styles.actionDescription}>
+            <View style={[styles.actionCopy, isCompact && styles.actionCopyCompact]}>
+              <Text style={[styles.actionTitle, isCompact && styles.actionTitleCompact]}>
+                {action.title}
+              </Text>
+              <Text
+                numberOfLines={isCompact ? 2 : 1}
+                style={[
+                  styles.actionDescription,
+                  isCompact && styles.actionDescriptionCompact,
+                ]}>
                 {action.description}
               </Text>
             </View>
-            <Ionicons
-              name="chevron-forward"
-              size={17}
-              color={MavoraColors.textSecondary}
-            />
+            {!isCompact ? (
+              <Ionicons
+                name="chevron-forward"
+                size={17}
+                color={MavoraColors.textSecondary}
+              />
+            ) : null}
           </Pressable>
         ))}
       </View>
@@ -1366,7 +1433,7 @@ const styles = StyleSheet.create({
   },
   chartCard: {
     flexGrow: 1,
-    minWidth: 280,
+    minWidth: 0,
     gap: 10,
     padding: 15,
     borderRadius: 17,
@@ -1374,15 +1441,22 @@ const styles = StyleSheet.create({
     borderColor: MavoraColors.divider,
     backgroundColor: "#FFFFFF",
   },
+  chartCardCompact: { padding: 11, gap: 8, borderRadius: 15 },
   chartHeading: {
     flexDirection: "row",
     alignItems: "center",
     justifyContent: "space-between",
     gap: 8,
   },
+  chartHeadingCompact: {
+    flexDirection: "column",
+    alignItems: "flex-start",
+    justifyContent: "flex-start",
+    gap: 2,
+  },
   chartTitle: { color: MavoraColors.textPrimary, fontSize: 13, fontWeight: "800" },
   chartCaption: { color: MavoraColors.textSecondary, fontSize: 10 },
-  statCell: { flexGrow: 1, minWidth: 190 },
+  statCell: { flexGrow: 1, minWidth: 0 },
   statCard: {
     minHeight: 155,
     padding: 15,
@@ -1391,6 +1465,7 @@ const styles = StyleSheet.create({
     borderWidth: 1,
     borderColor: MavoraColors.divider,
   },
+  statCardCompact: { minHeight: 116, padding: 11, borderRadius: 14 },
   statIcon: {
     width: 38,
     height: 38,
@@ -1398,6 +1473,7 @@ const styles = StyleSheet.create({
     justifyContent: "center",
     borderRadius: 12,
   },
+  statIconCompact: { width: 30, height: 30, borderRadius: 9 },
   greenIcon: { backgroundColor: "#E6F3EB" },
   orangeIcon: { backgroundColor: "#FFF0E8" },
   blueIcon: { backgroundColor: "#EAF1FA" },
@@ -1412,18 +1488,21 @@ const styles = StyleSheet.create({
     fontSize: 21,
     fontWeight: "800",
   },
+  statValueCompact: { marginTop: 1, fontSize: 16, lineHeight: 20 },
   statLabel: {
     marginTop: 8,
     color: MavoraColors.textSecondary,
     fontSize: 11,
     fontWeight: "700",
   },
+  statLabelCompact: { marginTop: 5, fontSize: 10, lineHeight: 14 },
   statDetail: {
     marginTop: 4,
     color: MavoraColors.textSecondary,
     fontSize: 10,
     lineHeight: 14,
   },
+  statDetailCompact: { marginTop: 2, fontSize: 9.5, lineHeight: 13 },
   businessList: { gap: 9 },
   businessCard: {
     minHeight: 72,
@@ -1544,6 +1623,7 @@ const styles = StyleSheet.create({
   actionCard: {
     minHeight: 76,
     flexGrow: 1,
+    minWidth: 0,
     flexDirection: "row",
     alignItems: "center",
     gap: 11,
@@ -1554,6 +1634,14 @@ const styles = StyleSheet.create({
     borderColor: MavoraColors.divider,
     backgroundColor: "#FFFFFF",
   },
+  actionCardCompact: {
+    flexDirection: "column",
+    alignItems: "stretch",
+    gap: 7,
+    paddingHorizontal: 11,
+    paddingVertical: 11,
+    minHeight: 110,
+  },
   actionCardPressed: { opacity: 0.78, transform: [{ scale: 0.99 }] },
   actionIcon: {
     width: 40,
@@ -1562,16 +1650,25 @@ const styles = StyleSheet.create({
     justifyContent: "center",
     borderRadius: 13,
   },
+  actionIconCompact: {
+    width: 32,
+    height: 32,
+    borderRadius: 10,
+    alignSelf: "flex-start",
+  },
   actionCopy: { flex: 1, minWidth: 0, gap: 4 },
+  actionCopyCompact: { flex: 0, alignSelf: "stretch", gap: 2 },
   actionTitle: {
     color: MavoraColors.textPrimary,
     fontSize: 12,
     fontWeight: "800",
   },
+  actionTitleCompact: { fontSize: 11.5, lineHeight: 15 },
   actionDescription: {
     color: MavoraColors.textSecondary,
     fontSize: 10,
   },
+  actionDescriptionCompact: { fontSize: 9.5, lineHeight: 13 },
   recentOrderList: {
     overflow: "hidden",
     borderWidth: 1,

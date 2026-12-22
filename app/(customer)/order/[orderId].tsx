@@ -11,6 +11,12 @@ import {
   View,
 } from "react-native";
 
+import { MavoraBarcode } from "@/components/brand/mavora-barcode";
+import { MavoraMascot } from "@/components/brand/mavora-mascot";
+import {
+  PaymentProviderBadge,
+  resolvePaymentProvider,
+} from "@/components/wallet/payment-provider-badge";
 import { MavoraColors } from "@/constants/theme";
 import {
   orderPaymentStatusLabel,
@@ -50,15 +56,17 @@ export default function CustomerOrderDetailScreen() {
   const [isLoading, setIsLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
 
+  const userId = user?.id;
+
   const load = useCallback(async () => {
-    if (!user?.id || !orderId) {
+    if (!userId || !orderId) {
       setIsLoading(false);
       return;
     }
     setIsLoading(true);
     setError(null);
     try {
-      const next = await fetchCustomerOrder(user.id, orderId);
+      const next = await fetchCustomerOrder(userId, orderId);
       setOrder(next);
       if (!next) setError("This order was not found in your account.");
     } catch (cause) {
@@ -66,10 +74,16 @@ export default function CustomerOrderDetailScreen() {
     } finally {
       setIsLoading(false);
     }
-  }, [orderId, user?.id]);
+  }, [orderId, userId]);
 
   useEffect(() => {
-    void load();
+    let active = true;
+    void Promise.resolve().then(() => {
+      if (active) return load();
+    });
+    return () => {
+      active = false;
+    };
   }, [load]);
 
   if (isLoading && !order) {
@@ -95,6 +109,18 @@ export default function CustomerOrderDetailScreen() {
   }
 
   const orderNumber = String(order.order_number || order.id.slice(0, 8)).padStart(4, "0");
+  const ewalletProvider =
+    order.payment?.payment_provider ??
+    (order.payment_method === "gcash" ? "GCash" : null);
+  const ewalletBrand = resolvePaymentProvider(ewalletProvider, order.payment_method);
+  const paymentMethodText =
+    order.payment_method === "cod"
+      ? "Cash on delivery"
+      : order.payment_method === "cop"
+        ? "Cash on pickup"
+        : order.payment_method === "gcash"
+          ? "GCash"
+          : ewalletBrand?.label ?? "E-wallet";
 
   return (
     <View style={styles.page}>
@@ -111,17 +137,21 @@ export default function CustomerOrderDetailScreen() {
         <Pressable
           accessibilityRole="button"
           accessibilityLabel="Go back"
-          onPress={() => {
-            if (router.canGoBack()) router.back();
-            else router.replace("/orders");
-          }}
+          onPress={() => router.replace("/orders")}
           style={styles.backLink}>
           <Ionicons name="arrow-back" size={17} color={MavoraColors.textSecondary} />
           <Text style={styles.backLinkText}>Back</Text>
         </Pressable>
 
-        <Text style={styles.eyebrow}>ORDER TRACKING</Text>
-        <Text style={styles.title}>Order #{orderNumber}</Text>
+        <View style={styles.titleRow}>
+          <View style={styles.mascotBadge}>
+            <MavoraMascot size={38} />
+          </View>
+          <View style={styles.titleCopy}>
+            <Text style={styles.eyebrow}>ORDER TRACKING</Text>
+            <Text style={styles.title}>Order #{orderNumber}</Text>
+          </View>
+        </View>
         <Text style={styles.secondaryText}>
           Placed {formatDate(order.created_at)}
           {order.businesses?.business_name ? ` at ${order.businesses.business_name}` : ""}
@@ -141,6 +171,21 @@ export default function CustomerOrderDetailScreen() {
             {order.fulfillment_type === "pickup" ? "Pickup" : "Delivery"}
             {order.branches?.branch_name ? ` · ${order.branches.branch_name}` : ""}
           </Text>
+        </View>
+
+        <View style={styles.storeCard}>
+          <View style={styles.storeIcon}>
+            <Ionicons name="storefront" size={20} color={MavoraColors.secondary} />
+          </View>
+          <View style={styles.storeCopy}>
+            <Text style={styles.storeLabel}>STORE</Text>
+            <Text style={styles.storeName}>
+              {order.businesses?.business_name ?? "Local store"}
+            </Text>
+            {order.branches?.branch_name ? (
+              <Text style={styles.secondaryText}>{order.branches.branch_name}</Text>
+            ) : null}
+          </View>
         </View>
 
         <Text style={styles.sectionTitle}>Progress</Text>
@@ -175,17 +220,35 @@ export default function CustomerOrderDetailScreen() {
 
         <Text style={styles.sectionTitle}>Items</Text>
         <View style={styles.card}>
-          {order.order_items.map((item) => (
-            <View key={item.id} style={styles.itemRow}>
-              <Text style={styles.itemName}>
-                <Text style={styles.itemQuantity}>{item.quantity} × </Text>
-                {item.product_name}
-              </Text>
-              <Text style={styles.itemPrice}>
-                {formatPrice(Number(item.unit_price) * item.quantity)}
-              </Text>
-            </View>
-          ))}
+          {order.order_items.map((item) => {
+            const productRecord = Array.isArray(item.products)
+              ? item.products[0] ?? null
+              : item.products ?? null;
+            const itemCode =
+              productRecord?.barcode?.trim() || productRecord?.sku?.trim() || null;
+
+            return (
+              <View key={item.id} style={styles.itemBlock}>
+                <View style={styles.itemRow}>
+                  <Text style={styles.itemName}>
+                    <Text style={styles.itemQuantity}>{item.quantity} × </Text>
+                    {item.product_name}
+                  </Text>
+                  <Text style={styles.itemPrice}>
+                    {formatPrice(Number(item.unit_price) * item.quantity)}
+                  </Text>
+                </View>
+                {itemCode ? (
+                  <View style={styles.barcodeBox}>
+                    <MavoraBarcode code={itemCode} width={160} height={34} />
+                    <Text selectable style={styles.barcodeText}>
+                      {itemCode}
+                    </Text>
+                  </View>
+                ) : null}
+              </View>
+            );
+          })}
           <View style={styles.totalRow}>
             <Text style={styles.secondaryText}>Subtotal</Text>
             <Text style={styles.itemPrice}>{formatPrice(order.subtotal)}</Text>
@@ -205,13 +268,61 @@ export default function CustomerOrderDetailScreen() {
         <Text style={styles.sectionTitle}>Payment</Text>
         <View style={styles.card}>
           <View style={styles.itemRow}>
-            <Text style={styles.secondaryText}>Payment status</Text>
-            <Text style={styles.itemPrice}>{orderPaymentStatusLabel(order.payment_status)}</Text>
+            <Text style={styles.secondaryText}>Payment method</Text>
+            <View style={styles.paymentMethodValue}>
+              {ewalletBrand ? (
+                <PaymentProviderBadge
+                  provider={ewalletProvider}
+                  paymentMethod={order.payment_method}
+                  size={22}
+                  showLabel={false}
+                />
+              ) : (
+                <Ionicons
+                  name={
+                    order.payment_method === "cod" || order.payment_method === "cop"
+                      ? "cash-outline"
+                      : "wallet-outline"
+                  }
+                  size={16}
+                  color={MavoraColors.textSecondary}
+                />
+              )}
+              <Text style={styles.itemPrice}>{paymentMethodText}</Text>
+            </View>
           </View>
-          {order.payment?.payment_provider ? (
-            <View style={styles.itemRow}>
-              <Text style={styles.secondaryText}>Method</Text>
-              <Text style={styles.itemPrice}>{order.payment.payment_provider}</Text>
+          <View style={styles.itemRow}>
+            <Text style={styles.secondaryText}>Payment status</Text>
+            <Text
+              style={[
+                styles.itemPrice,
+                order.payment_status === "paid" && styles.paymentPaidText,
+                order.payment_status === "rejected" && styles.paymentRejectedText,
+              ]}>
+              {orderPaymentStatusLabel(order.payment_status)}
+            </Text>
+          </View>
+          {order.payment_status === "paid" && ewalletBrand ? (
+            <View style={styles.paidBanner}>
+              <PaymentProviderBadge
+                provider={ewalletProvider}
+                paymentMethod={order.payment_method}
+                size={34}
+                showLabel={false}
+              />
+              <View style={styles.paidBannerCopy}>
+                <Text style={styles.paidBannerTitle}>
+                  Paid with {ewalletBrand.label}
+                </Text>
+                <Text style={styles.secondaryText}>
+                  Your payment was approved using this e-wallet.
+                </Text>
+              </View>
+              <Ionicons
+                name="checkmark-circle"
+                size={20}
+                color={MavoraColors.secondary}
+              />
             </View>
           ) : null}
           {order.payment_status === "pending_verification" ? (
@@ -262,6 +373,23 @@ const styles = StyleSheet.create({
     marginBottom: 16,
   },
   backLinkText: { color: MavoraColors.textSecondary, fontSize: 13, fontWeight: "600" },
+  titleRow: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 12,
+    marginBottom: 4,
+  },
+  titleCopy: { flexShrink: 1 },
+  mascotBadge: {
+    width: 52,
+    height: 52,
+    borderRadius: 26,
+    alignItems: "center",
+    justifyContent: "center",
+    backgroundColor: "#FFF3EA",
+    borderWidth: 1,
+    borderColor: "#F5D9C8",
+  },
   eyebrow: { color: MavoraColors.secondary, fontSize: 10, fontWeight: "800", letterSpacing: 1.2 },
   title: {
     marginTop: 3,
@@ -288,6 +416,74 @@ const styles = StyleSheet.create({
     borderColor: MavoraColors.divider,
   },
   statusLabel: { color: MavoraColors.textSecondary, fontSize: 10, fontWeight: "700" },
+  storeCard: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 12,
+    marginTop: 10,
+    padding: 14,
+    borderRadius: 16,
+    backgroundColor: "#FFFFFF",
+    borderWidth: 1,
+    borderColor: MavoraColors.divider,
+  },
+  storeIcon: {
+    width: 42,
+    height: 42,
+    borderRadius: 21,
+    alignItems: "center",
+    justifyContent: "center",
+    backgroundColor: "#E7F4EA",
+  },
+  storeCopy: { flex: 1 },
+  storeLabel: {
+    color: MavoraColors.textSecondary,
+    fontSize: 9,
+    fontWeight: "800",
+    letterSpacing: 1.1,
+  },
+  storeName: {
+    marginTop: 2,
+    color: MavoraColors.textPrimary,
+    fontSize: 15,
+    fontWeight: "800",
+  },
+  itemBlock: { gap: 8 },
+  barcodeBox: {
+    alignItems: "flex-start",
+    gap: 4,
+    padding: 10,
+    borderRadius: 12,
+    backgroundColor: "#FAF8F5",
+    borderWidth: 1,
+    borderColor: MavoraColors.divider,
+  },
+  barcodeText: {
+    color: MavoraColors.textSecondary,
+    fontSize: 11,
+    fontWeight: "700",
+    letterSpacing: 1.4,
+  },
+  paymentMethodValue: { flexDirection: "row", alignItems: "center", gap: 6 },
+  paymentPaidText: { color: MavoraColors.secondary },
+  paymentRejectedText: { color: MavoraColors.danger },
+  paidBanner: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 11,
+    marginTop: 2,
+    padding: 12,
+    borderRadius: 14,
+    backgroundColor: "#E7F4EA",
+    borderWidth: 1,
+    borderColor: "#CFE3D9",
+  },
+  paidBannerCopy: { flex: 1 },
+  paidBannerTitle: {
+    color: MavoraColors.textPrimary,
+    fontSize: 13,
+    fontWeight: "800",
+  },
   statusValue: {
     marginTop: 3,
     marginBottom: 3,

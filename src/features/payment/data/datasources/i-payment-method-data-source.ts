@@ -1,11 +1,13 @@
 import type {
   BusinessPaymentMethod,
   SellerBranchFulfillment,
+  SellerPaymentBusiness,
 } from "@/features/payment/data/models/payment-method.model";
 import type { PaymentMethodInput } from "@/features/payment/domain/inputs/payment-method.inputs";
 
 /** Seller payment and fulfillment settings contract. */
 export interface IPaymentMethodDataSource {
+  fetchBusinesses(ownerId: string): Promise<SellerPaymentBusiness[]>;
   fetchBranches(businessId: string): Promise<SellerBranchFulfillment[]>;
   fetchMethods(businessId: string): Promise<BusinessPaymentMethod[]>;
   setDeliveryEnabled(

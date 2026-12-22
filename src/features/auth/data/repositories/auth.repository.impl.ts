@@ -54,12 +54,21 @@ export class AuthRepositoryImpl implements IAuthInterfaceRepository {
     return mapAuthSessionModelToEntity(sessionData);
   }
 
+  async startGoogleSignIn(redirectUrl: string): Promise<{ url: string }> {
+    return this.dataSource.startGoogleSignIn(redirectUrl);
+  }
+
+  async completeGoogleSignIn(redirectUrl: string): Promise<AuthSessionEntity> {
+    const sessionData = await this.dataSource.completeGoogleSignIn(redirectUrl);
+    return mapAuthSessionModelToEntity(sessionData);
+  }
+
   async signOut(scope: SignOutScope = "local"): Promise<void> {
     return this.dataSource.signOut(scope);
   }
 
   async resetPassword(input: ResetPasswordInput): Promise<void> {
-    await this.dataSource.resetPassword({ email: input.email });
+    await this.dataSource.resetPassword({ email: input.email, phone: input.phone });
   }
 
   async confirmPasswordReset(input: ConfirmPasswordResetInput): Promise<void> {

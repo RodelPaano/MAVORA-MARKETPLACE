@@ -2,6 +2,8 @@ export type ProductBusinessEntity = {
   id: string;
   business_name: string;
   logo_url: string | null;
+  store_theme: string;
+  store_font: string;
 };
 
 export type ProductVariantEntity = {
@@ -27,6 +29,11 @@ export type ProductOptionGroupEntity = {
   values: ProductOptionValueEntity[];
 };
 
+export type ProductMediaEntity = {
+  type: "image" | "video";
+  url: string;
+};
+
 export type ProductEntity = {
   id: string;
   name: string;
@@ -36,6 +43,7 @@ export type ProductEntity = {
   business_id: string | null;
   status: string;
   image_url: string | null;
+  media: ProductMediaEntity[];
   businesses: ProductBusinessEntity | null;
 };
 
@@ -56,11 +64,25 @@ export type ProductDetailsBusinessEntity = ProductBusinessEntity & {
   status: string;
 };
 
+export type ProductVideoEntity = {
+  url: string;
+  mimeType: string;
+  durationSeconds: number;
+  width: number | null;
+  height: number | null;
+};
+
+export type MarketplaceFeedEntity = {
+  products: ProductEntity[];
+  popularProducts: ProductEntity[];
+};
+
 export type ProductDetailsEntity = {
   product: ProductEntity;
   description: string | null;
   category_name: string | null;
   images: string[];
+  videos: ProductVideoEntity[];
   business: ProductDetailsBusinessEntity;
   offers: ProductBranchOfferEntity[];
   variants: ProductVariantEntity[];

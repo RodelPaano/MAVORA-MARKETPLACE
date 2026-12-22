@@ -67,6 +67,11 @@ const planFeatureLabels: Record<string, string> = {
   cancellation_notifications: "Cancellation alerts",
   realtime_monitoring: "Real-time monitoring",
   messaging: "Seller messaging",
+  online_orders: "Online orders",
+  booking: "Bookings",
+  store_customization: "Store customization",
+  pos: "POS barcode sales",
+  product_video: "Product videos",
 };
 
 const SellerWorkspaceContext = createContext<SellerWorkspaceContextValue | null>(
@@ -94,6 +99,12 @@ const navigationSections: {
     items: [
       { label: "Branches", href: "/branch", icon: "location-outline" },
       { label: "Products", href: "/seller-products", icon: "pricetags-outline" },
+      {
+        label: "POS Monitor",
+        href: "/pos-monitor",
+        icon: "scan-outline",
+        feature: "pos",
+      },
       {
         label: "Inventory",
         href: "/inventory",
@@ -157,7 +168,10 @@ const navigationSections: {
 
 function getPlanTheme(plans: SellerSubscriptionOverview[]): SellerPlanTheme {
   const planNames = plans.map((plan) => plan.planName.toLowerCase());
-  if (planNames.some((name) => name.includes("business plus") || name.includes("enterprise"))) {
+  if (planNames.some((name) => name.includes("enterprise"))) {
+    return { accent: "#8A5A00", accentLight: "#FBF2DE", hero: "#5A3B00" };
+  }
+  if (planNames.some((name) => name.includes("business plus"))) {
     return { accent: "#4659A4", accentLight: "#ECEFFD", hero: "#263B78" };
   }
   if (planNames.some((name) => name.includes("growth") || name.includes("premium"))) {
@@ -201,7 +215,7 @@ export function useSellerWorkspace() {
 
 export function SellerWorkspaceLayout({ children }: PropsWithChildren) {
   const { user, signOut } = useAuth();
-  const { colors } = useMavoraTheme();
+  const { colors, isDark } = useMavoraTheme();
   const router = useRouter();
   const pathname = usePathname();
   const { width } = useWindowDimensions();
@@ -368,7 +382,7 @@ export function SellerWorkspaceLayout({ children }: PropsWithChildren) {
               />
             </View>
           ) : null}
-          <View style={styles.routeContent}>
+          <View key={isDark ? "dark" : "light"} style={styles.routeContent}>
             {isLocked && !isPlanRoute(pathname) ? <PlanLockedScreen /> : children}
           </View>
         </View>

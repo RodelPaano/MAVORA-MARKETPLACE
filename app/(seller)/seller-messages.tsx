@@ -15,8 +15,6 @@ import { MavoraColors } from "@/constants/theme";
 import { useAuth } from "@/features/auth/presentation/providers/auth-provider";
 import {
   fetchSellerConversations,
-  markConversationArchive,
-  markConversationDelete,
   type ConversationSummary,
 } from "@/features/messaging/presentation/controllers/messages.controller";
 import { ConversationRow } from "@/features/messaging/presentation/components/conversation-row";
@@ -250,6 +248,7 @@ export default function SellerMessagesScreen() {
                 })
               }
               showActions={true}
+              onChanged={() => void load()}
             />
           ))}
         </View>

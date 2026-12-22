@@ -1,7 +1,11 @@
 import { Ionicons } from "@expo/vector-icons";
+import * as Linking from "expo-linking";
+import * as WebBrowser from "expo-web-browser";
 import { useLocalSearchParams, useRouter } from "expo-router";
 import { useState } from "react";
 import { Pressable, StyleSheet, Text, View } from "react-native";
+
+import { AuthController } from "@/features/auth/presentation/controllers/auth.controller";
 
 import { MavoraColors } from "@/constants/theme";
 import {
@@ -10,7 +14,10 @@ import {
   AuthShell,
 } from "@/features/auth/presentation/components/auth-shell";
 import { useAuth } from "@/features/auth/presentation/providers/auth-provider";
-import { getPostAuthDestination } from "@/core/navigation/post-auth-destination";
+import {
+  getPostAuthDestination,
+  getPostAuthHref,
+} from "@/core/navigation/post-auth-destination";
 
 export default function SignUpScreen() {
   const [fullName, setFullName] = useState("");
@@ -21,6 +28,7 @@ export default function SignUpScreen() {
   const router = useRouter();
   const { returnTo } = useLocalSearchParams<{ returnTo?: string | string[] }>();
   const postAuthDestination = getPostAuthDestination(returnTo);
+  const postAuthHref = getPostAuthHref(returnTo);
   const auth = useAuth();
   const [submitted, setSubmitted] = useState(false);
   const [verificationPending, setVerificationPending] = useState(false);
@@ -153,7 +161,7 @@ export default function SignUpScreen() {
             if (result === "verify-email") {
               setVerificationPending(true);
             } else if (result === "signed-in") {
-              router.replace(postAuthDestination);
+              router.replace(postAuthHref);
             } else {
               setFormError(
                 "Account creation failed. Check the message above and try again.",
@@ -195,6 +203,77 @@ export default function SignUpScreen() {
           <Ionicons name="arrow-forward" size={14} color={MavoraColors.primary} />
         </Pressable>
       ) : null}
+
+      <View style={styles.dividerRow}>
+        <View style={styles.dividerLine} />
+        <Text style={styles.dividerText}>OR</Text>
+        <View style={styles.dividerLine} />
+      </View>
+
+      <Pressable
+        accessibilityRole="button"
+        style={({ pressed }) => [
+          styles.googleButton,
+          (pressed || isSubmitting) && styles.googleButtonPressed,
+        ]}
+        disabled={isSubmitting || verificationPending}
+        onPress={async () => {
+          if (isSubmitting) return;
+          setSubmitted(true);
+          setFormError(null);
+          setIsSubmitting(true);
+          try {
+            const redirectUrl = Linking.createURL("/");
+            const startResult = await AuthController.signInWithGoogle(redirectUrl);
+            if (!startResult.success || !startResult.url) {
+              setFormError(
+                startResult.error ?? "Google sign-in could not be started.",
+              );
+              return;
+            }
+
+            const browserResult = await WebBrowser.openAuthSessionAsync(
+              startResult.url,
+              redirectUrl,
+            );
+
+            if (browserResult.type !== "success" || !browserResult.url) {
+              setFormError("Google sign-in was cancelled.");
+              return;
+            }
+
+            const completeResult =
+              await AuthController.completeGoogleSignIn(browserResult.url);
+            if (!completeResult.success) {
+              setFormError(
+                completeResult.error ?? "Google sign-in could not be completed.",
+              );
+              return;
+            }
+
+            const sessionResult = await AuthController.getCurrentSession();
+            if (!sessionResult.success || !sessionResult.session) {
+              setFormError(
+                "Google sign-in completed, but the session could not be loaded.",
+              );
+              return;
+            }
+
+            await auth.refreshProfile();
+            router.replace(postAuthHref);
+          } catch (error) {
+            setFormError(
+              error instanceof Error
+                ? error.message
+                : "Google sign-in failed. Please try again.",
+            );
+          } finally {
+            setIsSubmitting(false);
+          }
+        }}>
+        <Ionicons name="logo-google" size={17} color="#1F1F1F" />
+        <Text style={styles.googleButtonText}>Continue with Google</Text>
+      </Pressable>
 
       <View style={styles.dividerRow}>
         <View style={styles.dividerLine} />
@@ -285,6 +364,23 @@ const styles = StyleSheet.create({
   secondaryButtonPressed: { opacity: 0.8 },
   secondaryButtonText: {
     color: MavoraColors.secondary,
+    fontSize: 13.5,
+    fontWeight: "800",
+  },
+  googleButton: {
+    minHeight: 48,
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "center",
+    gap: 8,
+    borderRadius: 13,
+    borderWidth: 1,
+    borderColor: "#DCD4CB",
+    backgroundColor: "#FFFFFF",
+  },
+  googleButtonPressed: { opacity: 0.8 },
+  googleButtonText: {
+    color: "#1F1F1F",
     fontSize: 13.5,
     fontWeight: "800",
   },

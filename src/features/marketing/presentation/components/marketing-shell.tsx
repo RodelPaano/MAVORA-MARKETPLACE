@@ -1,6 +1,6 @@
 import { Ionicons } from "@expo/vector-icons";
 import { useRouter, type Href } from "expo-router";
-import { useEffect, useRef, type PropsWithChildren } from "react";
+import { useEffect, useState, type PropsWithChildren } from "react";
 import {
   Animated,
   Platform,
@@ -22,7 +22,7 @@ export function Reveal({
   delay = 0,
   distance = 18,
 }: PropsWithChildren<{ delay?: number; distance?: number }>) {
-  const progress = useRef(new Animated.Value(0)).current;
+  const [progress] = useState(() => new Animated.Value(0));
 
   useEffect(() => {
     const animation = Animated.timing(progress, {

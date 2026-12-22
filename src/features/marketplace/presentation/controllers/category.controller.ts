@@ -3,7 +3,7 @@ import type { Category } from "@/features/marketplace/data/models/category-model
 import { CategoryRepositoryImpl } from "@/features/marketplace/data/repositories/category-repository-impl";
 import { FetchCategoriesUseCase } from "@/features/marketplace/domain/usecases/fetch-categories-usecase";
 
-export * from "@/core/di/marketplace_services";
+export type { Category, CategoryModel } from "@/features/marketplace/data/models/category-model";
 
 const fetchCategoriesUseCase = new FetchCategoriesUseCase(
   new CategoryRepositoryImpl(new SupabaseCategoryDataSource()),

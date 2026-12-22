@@ -7,7 +7,10 @@ import { MavoraColors } from "@/constants/theme";
 import { AuthField, AuthMessage, AuthShell } from "@/features/auth/presentation/components/auth-shell";
 import { useAuth } from "@/features/auth/presentation/providers/auth-provider";
 import { AuthController } from "@/features/auth/presentation/controllers/auth.controller";
-import { getPostAuthDestination } from "@/core/navigation/post-auth-destination";
+import {
+  getPostAuthDestination,
+  getPostAuthHref,
+} from "@/core/navigation/post-auth-destination";
 
 const destinationLabels = {
   "/market": "the marketplace",
@@ -30,7 +33,10 @@ export default function SignInScreen() {
     returnTo?: string | string[];
   }>();
   const postAuthDestination = getPostAuthDestination(returnTo);
-  const destinationLabel = destinationLabels[postAuthDestination];
+  const postAuthHref = getPostAuthHref(returnTo);
+  const destinationLabel =
+    destinationLabels[postAuthDestination as keyof typeof destinationLabels] ??
+    "the staff invite page";
   const auth = useAuth();
 
   return (
@@ -119,7 +125,7 @@ export default function SignInScreen() {
                 params: { returnTo: postAuthDestination },
               });
             } else {
-              router.replace(postAuthDestination);
+              router.replace(postAuthHref);
             }
           }
         }}>

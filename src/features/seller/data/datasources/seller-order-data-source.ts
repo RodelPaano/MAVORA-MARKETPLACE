@@ -101,6 +101,23 @@ export class SellerOrderDataSource implements ISellerOrderDataSource {
     }
   }
 
+  async updateOrderStatus(
+    orderId: string,
+    newStatus: string,
+    notes?: string | null,
+  ): Promise<void> {
+    try {
+      const { error } = await guardedRpc(AppRpc.updateOrderStatus, {
+        p_order_id: orderId,
+        p_new_status: newStatus,
+        p_notes: notes ?? `Order marked ${newStatus} by seller`,
+      });
+      if (error) throw error;
+    } catch (error) {
+      throw mapError(error);
+    }
+  }
+
   async verifyPayment(paymentId: string, action: "approve" | "reject"): Promise<void> {
     try {
       const { error } = await guardedRpc(AppRpc.verifyOrderPayment, {
@@ -136,6 +153,14 @@ export async function getSellerReceiptUrl(storagePath: string): Promise<string> 
 
 export async function approveSellerOrder(orderId: string): Promise<void> {
   await dataSource.approveOrder(orderId);
+}
+
+export async function updateSellerOrderStatus(
+  orderId: string,
+  newStatus: string,
+  notes?: string | null,
+): Promise<void> {
+  await dataSource.updateOrderStatus(orderId, newStatus, notes);
 }
 
 export async function verifySellerPayment(

@@ -32,7 +32,8 @@ export type SignInCommandDto = {
 };
 
 export type ResetPasswordRequestCommandDto = {
-  email: string;
+  email?: string;
+  phone?: string;
 };
 
 export type ResetPasswordConfirmCommandDto = {
@@ -112,6 +113,38 @@ export class AuthController {
   static async signIn(command: SignInCommandDto): Promise<AuthResult> {
     try {
       const result = await signInUC.execute(command);
+      return { success: true, userId: result.id };
+    } catch (err: unknown) {
+      return { success: false, error: mapError(err).message };
+    }
+  }
+
+  /**
+   * Start Google OAuth sign in/up and return the provider URL.
+   */
+  static async signInWithGoogle(redirectUrl: string): Promise<{
+    success: boolean;
+    url?: string;
+    error?: string;
+  }> {
+    try {
+      const url = await authUseCases.signInWithGoogle.getAuthorizationUrl(
+        redirectUrl,
+      );
+      return { success: true, url };
+    } catch (err: unknown) {
+      return { success: false, error: mapError(err).message };
+    }
+  }
+
+  /**
+   * Complete Google OAuth after the browser redirect returns.
+   */
+  static async completeGoogleSignIn(redirectUrl: string): Promise<AuthResult> {
+    try {
+      const result = await authUseCases.signInWithGoogle.completeSignIn(
+        redirectUrl,
+      );
       return { success: true, userId: result.id };
     } catch (err: unknown) {
       return { success: false, error: mapError(err).message };

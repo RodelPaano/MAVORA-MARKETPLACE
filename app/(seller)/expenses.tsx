@@ -52,11 +52,15 @@ export default function SellerExpensesScreen() {
   const [isFormOpen, setIsFormOpen] = useState(false);
 
   useEffect(() => {
-    if (!user?.id) {
-      setIsLoading(false);
-      return;
-    }
     let active = true;
+    if (!user?.id) {
+      void Promise.resolve().then(() => {
+        if (active) setIsLoading(false);
+      });
+      return () => {
+        active = false;
+      };
+    }
     fetchSellerBusinesses(user.id)
       .then((result) => {
         if (!active) return;
@@ -74,14 +78,16 @@ export default function SellerExpensesScreen() {
     };
   }, [user?.id]);
 
+  const userId = user?.id;
+
   const load = useCallback(async () => {
-    if (!businessId || !user?.id) return;
+    if (!businessId || !userId) return;
     setIsLoading(true);
     setError(null);
     try {
       const [nextExpenses, inventory] = await Promise.all([
         fetchSellerExpenses(businessId),
-        fetchSellerInventory(user.id).catch(() => []),
+        fetchSellerInventory(userId).catch(() => []),
       ]);
       setExpenses(nextExpenses);
       setStockCost(summarizeInventoryValuation(inventory).totalCost);
@@ -90,10 +96,16 @@ export default function SellerExpensesScreen() {
     } finally {
       setIsLoading(false);
     }
-  }, [businessId, user?.id]);
+  }, [businessId, userId]);
 
   useEffect(() => {
-    void load();
+    let active = true;
+    void Promise.resolve().then(() => {
+      if (active) return load();
+    });
+    return () => {
+      active = false;
+    };
   }, [load]);
 
   const total = expenses.reduce((sum, expense) => sum + expense.amount, 0);

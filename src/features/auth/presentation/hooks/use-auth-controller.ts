@@ -55,6 +55,24 @@ export function useAuthController() {
     [run],
   );
 
+  const signInWithGoogle = useCallback(
+    (redirectUrl: string) =>
+      run(
+        () => AuthController.signInWithGoogle(redirectUrl),
+        'Unable to start Google sign-in.',
+      ),
+    [run],
+  );
+
+  const completeGoogleSignIn = useCallback(
+    (redirectUrl: string) =>
+      run(
+        () => AuthController.completeGoogleSignIn(redirectUrl),
+        'Unable to complete Google sign-in.',
+      ),
+    [run],
+  );
+
   const signOut = useCallback(
     (scope: SignOutScope = 'local') =>
       run(() => AuthController.signOut(scope), 'Unable to sign out.'),
@@ -151,6 +169,8 @@ export function useAuthController() {
   return {
     isLoading,
     error,
+    signInWithGoogle,
+    completeGoogleSignIn,
     signUp,
     signIn,
     signOut,

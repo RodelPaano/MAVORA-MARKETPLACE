@@ -1,6 +1,6 @@
 import { Ionicons } from "@expo/vector-icons";
 import { useRouter } from "expo-router";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useState } from "react";
 import {
   Animated,
   Platform,
@@ -80,7 +80,7 @@ export default function LandingScreen() {
   const twoColumns = isDesktop || isTablet;
   const [showIntro, setShowIntro] = useState(true);
 
-  const float = useRef(new Animated.Value(0)).current;
+  const [float] = useState(() => new Animated.Value(0));
 
   useEffect(() => {
     if (Platform.OS === "web" && typeof document !== "undefined") {
@@ -193,7 +193,7 @@ export default function LandingScreen() {
 
           {/* --------------------------------------------------- product preview */}
           <Reveal delay={200} distance={26}>
-            <View style={[styles.previewWrap, !twoColumns && { marginTop: 28 }]}>
+            <View style={[styles.previewWrap, !twoColumns && styles.stackFull, !twoColumns && { marginTop: 28 }]}>
               <View style={styles.previewCard}>
                 <View style={styles.previewTopRow}>
                   <View style={styles.previewShopRow}>
@@ -285,7 +285,7 @@ export default function LandingScreen() {
 
         {/* ------------------------------------------------------------ how it works */}
         <View style={styles.howSection}>
-          <View style={styles.howCopy}>
+          <View style={[styles.howCopy, !twoColumns && styles.stackFull]}>
             <Text style={styles.sectionEyebrow}>FOR BUYERS</Text>
             <Text style={styles.sectionTitle}>Look first. Sign up when you order.</Text>
             <Text style={styles.sectionBody}>
@@ -301,7 +301,7 @@ export default function LandingScreen() {
             </Pressable>
           </View>
 
-          <View style={styles.stepList}>
+          <View style={[styles.stepList, !twoColumns && styles.stackFull]}>
             {steps.map((step, index) => (
               <Reveal key={step.title} delay={90 * index}>
                 <View style={styles.stepRow}>
@@ -320,7 +320,7 @@ export default function LandingScreen() {
 
         {/* --------------------------------------------------------------- sellers */}
         <View style={styles.sellerBand}>
-          <View style={styles.sellerCopy}>
+          <View style={[styles.sellerCopy, !twoColumns && styles.stackFull]}>
             <Text style={styles.sellerEyebrow}>FOR LOCAL SELLERS</Text>
             <Text style={styles.sellerTitle}>Your storefront is already waiting.</Text>
             <Text style={styles.sellerBody}>
@@ -346,7 +346,7 @@ export default function LandingScreen() {
             </Pressable>
           </View>
 
-          <View style={styles.sellerPlanCard}>
+          <View style={[styles.sellerPlanCard, !twoColumns && styles.stackFull]}>
             <Text style={styles.planKicker}>PLANS START AT</Text>
             <View style={styles.planPriceRow}>
               <Text style={styles.planPrice}>₱250</Text>
@@ -367,7 +367,7 @@ export default function LandingScreen() {
 
         {/* ---------------------------------------------------------------- help */}
         <View style={styles.helpStrip}>
-          <View style={styles.helpCard}>
+          <View style={[styles.helpCard, !twoColumns && styles.stackFull]}>
             <Ionicons name="help-circle-outline" size={22} color={MavoraColors.primary} />
             <Text style={styles.helpTitle}>Questions before you start?</Text>
             <Text style={styles.helpBody}>
@@ -382,7 +382,7 @@ export default function LandingScreen() {
             </Pressable>
           </View>
 
-          <View style={styles.helpCard}>
+          <View style={[styles.helpCard, !twoColumns && styles.stackFull]}>
             <Ionicons name="person-outline" size={22} color={MavoraColors.secondary} />
             <Text style={styles.helpTitle}>Who made MAVORA?</Text>
             <Text style={styles.helpBody}>
@@ -407,6 +407,7 @@ export default function LandingScreen() {
 const styles = StyleSheet.create({
   page: { flex: 1, backgroundColor: MavoraColors.background },
   scroll: { flexGrow: 1 },
+  stackFull: { flex: 1, flexBasis: "100%", width: "100%", minWidth: 0 },
   pressed: { opacity: 0.75 },
 
   hero: {

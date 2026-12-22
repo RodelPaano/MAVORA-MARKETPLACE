@@ -4,12 +4,15 @@ export const AppConstants = {
 
   // Storage buckets
   productImagesBucket: 'product-images',
+  productVideosBucket: 'product-videos',
   paymentReceiptsBucket: 'payment-receipts',
   systemAssetsBucket: 'system-assets',
   businessLogosBucket: 'business-logos',
   avatarsBucket: 'avatars',
 
   maxImagesPerProduct: 3,
+  maxProductVideoBytes: 5 * 1024 * 1024,
+  maxProductVideoDurationSeconds: 60,
 
   pageSizeProducts: 20,
   pageSizeOrders: 20,
@@ -37,6 +40,12 @@ export const PlanFeature = {
   inventoryAlerts: 'inventory_alerts',
   advancedAnalytics: 'advanced_analytics',
   multiBranchReports: 'multi_branch_reports',
+  realtimeMonitoring: 'realtime_monitoring',
+  messaging: 'messaging',
+  onlineOrders: 'online_orders',
+  storeCustomization: 'store_customization',
+  pos: 'pos',
+  productVideo: 'product_video',
 } as const;
 
 export type PlanFeatureCode = (typeof PlanFeature)[keyof typeof PlanFeature];
@@ -52,6 +61,12 @@ const planFeatureLabels: Record<PlanFeatureCode, string> = {
   [PlanFeature.inventoryAlerts]: 'Low-stock alerts',
   [PlanFeature.advancedAnalytics]: 'Advanced analytics',
   [PlanFeature.multiBranchReports]: 'Multi-branch reports',
+  [PlanFeature.realtimeMonitoring]: 'Real-time monitoring',
+  [PlanFeature.messaging]: 'Seller messaging',
+  [PlanFeature.onlineOrders]: 'Online orders',
+  [PlanFeature.storeCustomization]: 'Store customization',
+  [PlanFeature.pos]: 'POS barcode sales',
+  [PlanFeature.productVideo]: 'Product videos',
 };
 
 export function planFeatureLabel(code: string): string {

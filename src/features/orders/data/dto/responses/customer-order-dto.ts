@@ -7,8 +7,8 @@ export type CustomerOrderRecordDto = Omit<
   CustomerOrderModel,
   "businesses" | "branches" | "order_payments"
 > & {
-  businesses: { business_name: string }[] | null;
-  branches: { branch_name: string }[] | null;
+  businesses: { business_name: string } | { business_name: string }[] | null;
+  branches: { branch_name: string } | { branch_name: string }[] | null;
   order_payments: { payment_provider: string | null }[] | null;
 };
 
@@ -20,8 +20,8 @@ export type OrderDetailRowDto = Omit<
   | "payment"
   | "statusHistory"
 > & {
-  businesses: { business_name: string }[] | null;
-  branches: { branch_name: string }[] | null;
+  businesses: { business_name: string } | { business_name: string }[] | null;
+  branches: { branch_name: string } | { branch_name: string }[] | null;
   order_payments:
     | { payment_provider: string | null; status: string; receipt_url: string | null }[]
     | null;

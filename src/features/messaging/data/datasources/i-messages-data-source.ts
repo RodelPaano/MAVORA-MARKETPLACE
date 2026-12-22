@@ -24,6 +24,8 @@ export interface IMessagesDataSource {
   ): Promise<void>;
   markConversationRead(conversationId: string): Promise<void>;
   markMessagesDelivered(conversationId: string): Promise<void>;
+  markConversationArchive(conversationId: string): Promise<void>;
+  markConversationDelete(conversationId: string): Promise<void>;
   toggleMessageDelete(conversationId: string, messageId: string): Promise<void>;
   updateMessageStatus(
     conversationId: string,

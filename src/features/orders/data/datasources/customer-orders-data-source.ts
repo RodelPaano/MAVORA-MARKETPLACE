@@ -18,6 +18,12 @@ export type {
   CustomerOrderStatusEntry,
 } from "@/features/orders/data/models/customer-order.model";
 
+/** PostgREST can return a to-one relation as an object or as an array. */
+function firstRelation<T>(value: T | T[] | null | undefined): T | null {
+  if (Array.isArray(value)) return value[0] ?? null;
+  return value ?? null;
+}
+
 /** Supabase operations for the signed-in customer's orders. */
 export class CustomerOrdersDataSource implements ICustomerOrdersDataSource {
   async fetchOrders(customerId: string): Promise<CustomerOrder[]> {
@@ -25,7 +31,7 @@ export class CustomerOrdersDataSource implements ICustomerOrdersDataSource {
       const { data, error } = await requireSupabase()
         .from(AppTables.orders)
         .select(
-          "id, order_number, status, payment_status, payment_method, fulfillment_type, subtotal, delivery_fee, total, created_at, pickup_time, businesses(business_name), branches(branch_name), order_payments(payment_provider), order_items(id, product_name, quantity, unit_price, subtotal)",
+          "id, order_number, status, payment_status, payment_method, fulfillment_type, business_id, subtotal, delivery_fee, total, created_at, pickup_time, businesses(business_name), branches(branch_name), order_payments(payment_provider), order_items(id, product_id, product_name, quantity, unit_price, subtotal)",
         )
         .eq("customer_id", customerId)
         .order("created_at", { ascending: false })
@@ -34,8 +40,8 @@ export class CustomerOrdersDataSource implements ICustomerOrdersDataSource {
       if (error) throw error;
       return ((data ?? []) as CustomerOrderRecord[]).map((record) => ({
         ...record,
-        businesses: record.businesses?.[0] ?? null,
-        branches: record.branches?.[0] ?? null,
+        businesses: firstRelation(record.businesses),
+        branches: firstRelation(record.branches),
         order_payments: record.order_payments ?? [],
       }));
     } catch (error) {
@@ -52,7 +58,7 @@ export class CustomerOrdersDataSource implements ICustomerOrdersDataSource {
       const { data, error } = await client
         .from(AppTables.orders)
         .select(
-          "id, order_number, status, payment_status, payment_method, fulfillment_type, subtotal, delivery_fee, total, created_at, pickup_time, delivery_address, businesses(business_name), branches(branch_name), order_payments(payment_provider, status, receipt_url), order_items(id, product_name, quantity, unit_price, subtotal)",
+          "id, order_number, status, payment_status, payment_method, fulfillment_type, business_id, subtotal, delivery_fee, total, created_at, pickup_time, delivery_address, businesses(business_name), branches(branch_name), order_payments(payment_provider, status, receipt_url), order_items(id, product_id, product_name, quantity, unit_price, subtotal, products(barcode, sku))",
         )
         .eq("id", orderId)
         .eq("customer_id", customerId)
@@ -72,10 +78,16 @@ export class CustomerOrdersDataSource implements ICustomerOrdersDataSource {
 
       return {
         ...record,
-        businesses: record.businesses?.[0] ?? null,
-        branches: record.branches?.[0] ?? null,
+        businesses: firstRelation(record.businesses),
+        branches: firstRelation(record.branches),
         order_payments: record.order_payments ?? [],
         payment: record.order_payments?.[0] ?? null,
+        order_items: (record.order_items ?? []).map((item) => ({
+          ...item,
+          products: Array.isArray(item.products)
+            ? item.products[0] ?? null
+            : item.products ?? null,
+        })),
         statusHistory: (history ?? []) as CustomerOrderStatusEntry[],
       };
     } catch (error) {

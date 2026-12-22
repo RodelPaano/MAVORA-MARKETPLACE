@@ -26,7 +26,8 @@ export type ChangePasswordCommandDto = {
 
 // ======================= Reset password Command =========================
 export type ResetPasswordCommandDto = {
-  email: string;
+  email?: string;
+  phone?: string;
 };
 
 export type SignUpDataSourceRequest = {
@@ -42,5 +43,6 @@ export type SignInDataSourceRequest = {
 };
 
 export type ResetPasswordDataSourceRequest = {
-  email: string;
+  email?: string;
+  phone?: string;
 };

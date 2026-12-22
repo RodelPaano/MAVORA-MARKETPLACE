@@ -1,5 +1,6 @@
 export type SellerBranchInput = {
   businessId: string;
+  branchType: string | null;
   name: string;
   address: string;
   barangay: string;
@@ -25,6 +26,18 @@ export type SellerVariantInput = {
   name: string;
   price: number;
   stock: number;
+};
+
+export type SellerOptionValueInput = {
+  name: string;
+  priceAdjustment: number;
+};
+
+export type SellerOptionGroupInput = {
+  name: string;
+  isRequired: boolean;
+  allowMultiple: boolean;
+  values: SellerOptionValueInput[];
 };
 
 export type SellerProductImageInput = {

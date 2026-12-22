@@ -58,6 +58,76 @@ export class AuthDataSourceImpl implements IAuthInterfaceCommandDataSource {
     return mapAuthSessionToModel(data.user.id, true);
   }
 
+  async startGoogleSignIn(redirectUrl: string): Promise<{ url: string }> {
+    const client = requireSupabase();
+    const { data, error } = await client.auth.signInWithOAuth({
+      provider: "google",
+      options: {
+        redirectTo: redirectUrl,
+        skipBrowserRedirect: true,
+      },
+    });
+
+    if (error) throw mapError(error);
+    if (!data?.url) {
+      throw new Error("Google sign-in could not be started.");
+    }
+
+    return { url: data.url };
+  }
+
+  async completeGoogleSignIn(redirectUrl: string): Promise<AuthSessionModel> {
+    const client = requireSupabase();
+    const parsed = Linking.parse(redirectUrl);
+    const queryParams = parsed.queryParams ?? {};
+
+    const code =
+      typeof queryParams.code === "string" ? queryParams.code : undefined;
+
+    if (code) {
+      const { data, error } = await client.auth.exchangeCodeForSession(code);
+      if (error) throw mapError(error);
+      if (!data.user) throw new Error("Google sign-in did not return a user.");
+      return mapAuthSessionToModel(data.user.id, data.session !== null);
+    }
+
+    const hash = redirectUrl.includes("#")
+      ? redirectUrl.split("#")[1] ?? ""
+      : "";
+    const hashParams = new URLSearchParams(hash);
+    const accessToken =
+      hashParams.get("access_token") ??
+      (typeof queryParams.access_token === "string"
+        ? queryParams.access_token
+        : null);
+    const refreshToken =
+      hashParams.get("refresh_token") ??
+      (typeof queryParams.refresh_token === "string"
+        ? queryParams.refresh_token
+        : null);
+
+    if (accessToken && refreshToken) {
+      const { data, error } = await client.auth.setSession({
+        access_token: accessToken,
+        refresh_token: refreshToken,
+      });
+      if (error) throw mapError(error);
+      if (!data.user) throw new Error("Google sign-in did not return a user.");
+      return mapAuthSessionToModel(data.user.id, data.session !== null);
+    }
+
+    const sessionResult = await client.auth.getSession();
+    if (sessionResult.error) throw mapError(sessionResult.error);
+    if (!sessionResult.data.session?.user) {
+      throw new Error("Google sign-in did not create a session.");
+    }
+
+    return mapAuthSessionToModel(
+      sessionResult.data.session.user.id,
+      true,
+    );
+  }
+
   async signOut(scope: "local" | "global" = "local"): Promise<void> {
     const { error } = await requireSupabase().auth.signOut({ scope });
     if (error) throw mapError(error);  }
@@ -84,17 +154,67 @@ export class AuthDataSourceImpl implements IAuthInterfaceCommandDataSource {
   }
 
   async resetPassword(request: ResetPasswordDataSourceRequest): Promise<void> {
-    const { error } = await requireSupabase().auth.resetPasswordForEmail(request.email, {
-      redirectTo: Linking.createURL("/reset-password"),
-    });
-    if (error) throw mapError(error);
+    const client = requireSupabase();
+
+    if (request.email) {
+      const { error } = await client.auth.signInWithOtp({
+        email: request.email,
+        options: { shouldCreateUser: false },
+      });
+      if (error) throw mapError(error);
+      return;
+    }
+
+    if (request.phone) {
+      const { error } = await client.auth.signInWithOtp({
+        phone: request.phone,
+        options: { shouldCreateUser: false },
+      });
+      if (error) throw mapError(error);
+      return;
+    }
+
+    throw new Error("An email or phone number is required for password reset.");
   }
 
   async confirmPasswordReset(request: {
     token: string;
     password: string;
+    email?: string;
+    phone?: string;
   }): Promise<void> {
     const client = requireSupabase();
+
+    if (request.email) {
+      const { error: verifyError } = await client.auth.verifyOtp({
+        email: request.email,
+        token: request.token,
+        type: "email",
+      });
+      if (verifyError) throw mapError(verifyError);
+
+      const { error: updateError } = await client.auth.updateUser({
+        password: request.password,
+      });
+      if (updateError) throw mapError(updateError);
+      return;
+    }
+
+    if (request.phone) {
+      const { error: verifyError } = await client.auth.verifyOtp({
+        phone: request.phone,
+        token: request.token,
+        type: "sms",
+      });
+      if (verifyError) throw mapError(verifyError);
+
+      const { error: updateError } = await client.auth.updateUser({
+        password: request.password,
+      });
+      if (updateError) throw mapError(updateError);
+      return;
+    }
+
     const { error: verifyError } = await client.auth.verifyOtp({
       token_hash: request.token,
       type: "recovery",

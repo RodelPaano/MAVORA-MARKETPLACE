@@ -32,24 +32,32 @@ export default function SellerInventoryScreen() {
   const [error, setError] = useState<string | null>(null);
   const [lowOnly, setLowOnly] = useState(false);
 
+  const userId = user?.id;
+
   const load = useCallback(async () => {
-    if (!user?.id) {
+    if (!userId) {
       setIsLoading(false);
       return;
     }
     setIsLoading(true);
     setError(null);
     try {
-      setRows(await fetchSellerInventory(user.id));
+      setRows(await fetchSellerInventory(userId));
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : "Unable to load your stock.");
     } finally {
       setIsLoading(false);
     }
-  }, [user?.id]);
+  }, [userId]);
 
   useEffect(() => {
-    void load();
+    let active = true;
+    void Promise.resolve().then(() => {
+      if (active) return load();
+    });
+    return () => {
+      active = false;
+    };
   }, [load]);
 
   const visibleRows = useMemo(

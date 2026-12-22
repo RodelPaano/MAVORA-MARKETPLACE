@@ -9,15 +9,12 @@ import {
   StyleSheet,
   Text,
   View,
-  Alert,
 } from "react-native";
 
 import { MavoraColors } from "@/constants/theme";
 import { useAuth } from "@/features/auth/presentation/providers/auth-provider";
 import {
   fetchCustomerConversations,
-  markConversationArchive,
-  markConversationDelete,
   type ConversationSummary,
 } from "@/features/messaging/presentation/controllers/messages.controller";
 import { ConversationRow } from "@/features/messaging/presentation/components/conversation-row";
@@ -29,8 +26,10 @@ export default function MessagesScreen() {
   const [isLoading, setIsLoading] = useState(Boolean(user?.id));
   const [error, setError] = useState<string | null>(null);
 
+  const userId = user?.id;
+
   const load = useCallback(async () => {
-    if (!user?.id) {
+    if (!userId) {
       setConversations([]);
       setIsLoading(false);
       return;
@@ -38,7 +37,7 @@ export default function MessagesScreen() {
     setIsLoading(true);
     setError(null);
     try {
-      setConversations(await fetchCustomerConversations(user.id));
+      setConversations(await fetchCustomerConversations(userId));
     } catch (cause) {
       setError(
         cause instanceof Error ? cause.message : "Unable to load your messages.",
@@ -46,10 +45,16 @@ export default function MessagesScreen() {
     } finally {
       setIsLoading(false);
     }
-  }, [user?.id]);
+  }, [userId]);
 
   useEffect(() => {
-    void load();
+    let active = true;
+    void Promise.resolve().then(() => {
+      if (active) return load();
+    });
+    return () => {
+      active = false;
+    };
   }, [load]);
 
   // Reload when returning from a conversation, so the row badge and preview
@@ -59,28 +64,6 @@ export default function MessagesScreen() {
       void load();
     }, [load]),
   );
-
-  const handleArchive = async (conversationId: string) => {
-    try {
-      await markConversationArchive(conversationId);
-      void load();
-    } catch (cause) {
-      setError(
-        cause instanceof Error ? cause.message : "Unable to archive this conversation.",
-      );
-    }
-  };
-
-  const handleDelete = async (conversationId: string) => {
-    try {
-      await markConversationDelete(conversationId);
-      void load();
-    } catch (cause) {
-      setError(
-        cause instanceof Error ? cause.message : "Unable to delete this conversation.",
-      );
-    }
-  };
 
   return (
     <View style={styles.page}>
@@ -136,7 +119,7 @@ export default function MessagesScreen() {
             </View>
             <Text style={styles.emptyTitle}>No conversations yet</Text>
             <Text style={styles.emptyCopy}>
-              Open a product and tap "Message seller" to start a chat.
+              Open a product and tap &quot;Message seller&quot; to start a chat.
             </Text>
             <Link href="/market" asChild>
               <Pressable style={styles.browseButton}>
@@ -158,6 +141,7 @@ export default function MessagesScreen() {
                 icon="storefront-outline"
                 onPress={() => router.push(`/messages/${conversation.id}`)}
                 showActions={true}
+                onChanged={() => void load()}
               />
             ))}
           </View>

@@ -28,10 +28,13 @@ export interface IAdminDataSource {
     notes: string | null,
   ): Promise<void>;
   fetchUsers(): Promise<AdminUser[]>;
+  setUserSuspended(userId: string, suspended: boolean): Promise<void>;
+  deleteUser(userId: string): Promise<void>;
   fetchCategories(): Promise<AdminCategory[]>;
   createCategory(name: string): Promise<void>;
   setCategoryActive(categoryId: string, isActive: boolean): Promise<void>;
   fetchSubscriptionPayments(): Promise<AdminSubscriptionPayment[]>;
+  getSubscriptionReceiptUrl(storagePath: string): Promise<string>;
   reviewSubscriptionPayment(
     paymentId: string,
     action: "approve" | "reject",
